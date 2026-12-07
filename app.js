@@ -1,4 +1,4 @@
-import { baseExercises, GROUPS, TOOLS, TECH, BLOCK_TECHS, presetWorkouts, stretches, trophyDefaults } from './data.js';
+import { baseExercises, GROUPS, TOOLS, TECH, BLOCK_TECHS, LEGACY_IDS, presetWorkouts, stretches, trophyDefaults } from './data.js';
 
 /* ============================================================
    ESTADO
@@ -95,10 +95,13 @@ function exList() {
   exCache = [...baseExercises, ...catalog.exercises, ...state.customExercises].map(apply);
   return exCache;
 }
-const byId = id => exList().find(e => e.id === id);
+const byId = id => exList().find(e => e.id === (LEGACY_IDS[id] || id));
+const visibleEx = () => exList().filter(e => !e.hidden);
+// Um exercício aparece no grupo principal e nos grupos secundários (ex.: Paralelas: Peito e Tríceps).
+const inGroup = (e, g) => e.group === g || (e.also || []).includes(g);
 const exName = it => byId(it.id)?.name || 'Exercício removido';
 const isCustom = id => state.customExercises.some(e => e.id === id);
-const groupsInUse = () => [...new Set([...GROUPS, ...exList().map(e => e.group)])];
+const groupsInUse = () => [...new Set([...GROUPS, ...visibleEx().map(e => e.group)])];
 
 /* ============================================================
    TREINOS E TÉCNICAS (bi-set, tri-set, super-set, drop-set...)
@@ -112,7 +115,7 @@ function toBlocks(items) {
 }
 // Garante coerência: bloco de 2 = bi-set/super-set, bloco de 3 = tri-set, séries iguais dentro do bloco.
 function normalizeItems(items) {
-  const list = items.map(i => ({ tech: 'normal', rest: 60, link: false, ...i }));
+  const list = items.map(i => ({ tech: 'normal', rest: 60, link: false, ...i, id: LEGACY_IDS[i.id] || i.id }));
   if (list[0]) list[0].link = false;
   toBlocks(list).forEach(b => {
     const head = list[b[0]];
@@ -138,7 +141,7 @@ const resolveWorkout = id => {
   w.items = normalizeItems(w.items.map(i => Array.isArray(i) ? { id: i[0], sets: i[1], reps: i[2] } : i));
   return w;
 };
-const guessStretch = w => (/perna|inferior|gl[uú]teo|quadr/i.test(w?.focus || '') ? 'inferiores' : 'superiores');
+const guessStretch = w => (/perna|inferior|gl[uú]teo|quadr|posterior|panturrilha/i.test(w?.focus || '') ? 'inferiores' : 'superiores');
 function suggestNext() {
   const seq = ['abc-a', 'abc-b', 'abc-c'], last = state.logs[state.logs.length - 1], i = seq.indexOf(last?.workoutId);
   if (i >= 0) return allWorkouts().find(w => w.id === seq[(i + 1) % 3]);
@@ -237,14 +240,15 @@ function workoutCard(w, custom) {
 
 function renderExercises() {
   const levels = ['Todos os níveis', 'Iniciante', 'Intermediário'];
-  const list = exList().filter(e => (exerciseFilter === 'Todos' || e.group === exerciseFilter) && (equipmentFilter === 'Todos os equipamentos' || e.equipment === equipmentFilter) && (levelFilter === 'Todos os níveis' || e.level === levelFilter) && `${e.name} ${e.group} ${e.tool || ''} ${e.muscles || ''}`.toLowerCase().includes(exerciseSearch.toLowerCase()));
+  const list = visibleEx().filter(e => (exerciseFilter === 'Todos' || inGroup(e, exerciseFilter)) && (equipmentFilter === 'Todos os equipamentos' || e.equipment === equipmentFilter) && (levelFilter === 'Todos os níveis' || e.level === levelFilter) && `${e.name} ${e.group} ${(e.also || []).join(' ')} ${e.tool || ''}`.toLowerCase().includes(exerciseSearch.toLowerCase()));
   const opts = (arr, cur) => arr.map(g => `<option ${cur === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
-  return `<div class="section-heading"><div><h2>Encontre seu movimento</h2><p>${exList().length} exercícios. Toque em um para ver a execução.</p></div><button class="button" data-view="gestao">⚙ Gestão</button></div>
-  <div class="toolbar"><input class="input search-input" id="exercise-search" placeholder="⌕  Buscar exercício, grupo ou músculo" value="${esc(exerciseSearch)}">
-  <select class="select" id="exercise-filter">${opts(['Todos', ...groupsInUse()], exerciseFilter)}</select>
+  const chips = ['Todos', ...groupsInUse()].map(g => `<button class="group-chip ${exerciseFilter === g ? 'active' : ''}" data-action="group-filter" data-group="${esc(g)}">${esc(g)}</button>`).join('');
+  return `<div class="section-heading"><div><h2>Encontre seu movimento</h2><p>${visibleEx().length} exercícios. Toque em um para ver a execução.</p></div><button class="button" data-view="gestao">⚙ Gestão</button></div>
+  <div class="chip-row" role="group" aria-label="Grupo muscular">${chips}</div>
+  <div class="toolbar"><input class="input search-input" id="exercise-search" placeholder="⌕  Buscar exercício" value="${esc(exerciseSearch)}">
   <select class="select" id="equipment-filter">${opts(['Todos os equipamentos', 'Sem equipamento', 'Equipamento'], equipmentFilter)}</select>
   <select class="select" id="level-filter">${opts(levels, levelFilter)}</select></div>
-  <div class="exercise-grid">${list.map(e => `<article class="exercise-card clickable" data-action="show-ex" data-id="${esc(e.id)}"><div class="card-top"><span class="tag ${e.equipment === 'Equipamento' ? 'orange' : ''}">${esc(e.group)}</span>${safeUrl(e.gif) ? '<span class="gif-badge">▶ GIF</span>' : ''}</div><h3>${esc(e.name)}</h3><p>${esc(e.detail)}</p><div class="exercise-meta">${esc(e.tool || e.equipment)} · ${esc(e.level)}${e.equipNumber ? ` · Nº ${esc(e.equipNumber)}` : ''}</div></article>`).join('') || '<div class="empty-state">Nenhum exercício encontrado.</div>'}</div>`;
+  <div class="exercise-grid">${list.map(e => `<article class="exercise-card clickable" data-action="show-ex" data-id="${esc(e.id)}"><div class="card-top"><span class="tag ${e.equipment === 'Equipamento' ? 'orange' : ''}">${esc(exerciseFilter !== 'Todos' && inGroup(e, exerciseFilter) ? exerciseFilter : e.group)}</span>${safeUrl(e.gif) ? '<span class="gif-badge">▶ GIF</span>' : ''}</div><h3>${esc(e.name)}</h3><p>${esc(e.detail)}</p><div class="exercise-meta">${esc(e.tool || e.equipment)} · ${esc(e.level)}${e.equipNumber ? ` · Nº ${esc(e.equipNumber)}` : ''}</div></article>`).join('') || '<div class="empty-state">Nenhum exercício encontrado.</div>'}</div>`;
 }
 
 function renderGoals() {
@@ -310,7 +314,7 @@ function renderTimer() {
 
 /* ---------- Gestão (dono da academia / personal) ---------- */
 function renderManage() {
-  const all = exList(), withGif = all.filter(e => safeUrl(e.gif)).length, withEquip = all.filter(e => e.equipName || e.equipNumber || e.equipPhoto).length;
+  const all = visibleEx(), withGif = all.filter(e => safeUrl(e.gif)).length, withEquip = all.filter(e => e.equipName || e.equipNumber || e.equipPhoto).length;
   const list = all.filter(e => (!manageNoGif || !safeUrl(e.gif)) && `${e.name} ${e.group} ${e.equipName || ''} ${e.equipNumber || ''}`.toLowerCase().includes(manageSearch.toLowerCase()));
   return `<div class="section-heading"><div><h2>Painel de gestão</h2><p>Cadastre exercícios, GIFs e equipamentos. Edições em exercícios da base ficam salvas por cima dela.</p></div><button class="button" data-action="new-exercise">＋ Novo exercício</button></div>
   <div class="stat-row" style="margin-bottom:16px"><div class="stat-card"><div class="number">${all.length}</div><small>exercícios</small></div><div class="stat-card"><div class="number">${withGif}</div><small>com GIF</small></div><div class="stat-card"><div class="number">${withEquip}</div><small>com equipamento</small></div></div>
@@ -337,7 +341,7 @@ function exerciseDetailModal(id) {
   <h4>Como fazer</h4><p class="detail-text">${esc(e.detail)}</p>
   ${e.tips ? `<h4>Dicas</h4><p class="detail-text">${esc(e.tips)}</p>` : ''}${e.muscles ? `<p class="helper"><strong>Músculos:</strong> ${esc(e.muscles)}</p>` : ''}
   ${hasEquip ? `<div class="equip-card">${photo ? `<img src="${esc(photo)}" alt="Equipamento" referrerpolicy="no-referrer">` : ''}<div><span class="section-label">EQUIPAMENTO</span><strong>${esc(e.equipName || 'Equipamento')}</strong>${e.equipNumber ? `<small>Número ${esc(e.equipNumber)}</small>` : ''}</div></div>` : ''}
-  <div class="modal-actions" style="justify-content:space-between"><a class="button outline small" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener noreferrer">Ver vídeos ↗</a><button class="button" data-action="close-modal">Fechar</button></div>`, true);
+  <div class="modal-actions" style="justify-content:space-between"><span style="display:flex;gap:8px;flex-wrap:wrap">${safeUrl(e.ref) ? `<a class="button soft small" href="${esc(e.ref)}" target="_blank" rel="noopener noreferrer">Guia completo ↗</a>` : ''}<a class="button outline small" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener noreferrer">Ver vídeos ↗</a></span><button class="button" data-action="close-modal">Fechar</button></div>`, true);
 }
 
 function exerciseFormModal(id) {
@@ -362,20 +366,27 @@ function exerciseFormModal(id) {
 
 /* ---------- Editor de treino com técnicas ---------- */
 function workoutModal(w) {
-  draft = w ? JSON.parse(JSON.stringify(w)) : { id: '', name: '', focus: '', items: [{ id: exList()[0].id, sets: 3, reps: 10, rest: 60, tech: 'normal', link: false }] };
+  draft = w ? JSON.parse(JSON.stringify(w)) : { id: '', name: '', focus: '', items: [{ id: visibleEx()[0].id, sets: 3, reps: 10, rest: 60, tech: 'normal', link: false }] };
   draft.items = normalizeItems(draft.items);
   openModal(editorHTML(), true);
 }
 function editorHTML() {
   const groups = groupsInUse();
-  const options = sel => groups.map(g => `<optgroup label="${esc(g)}">${exList().filter(e => e.group === g).map(e => `<option value="${esc(e.id)}" ${e.id === sel ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</optgroup>`).join('');
+  const rowGroup = it => it.g || byId(it.id)?.group || groups[0];
+  const groupOptions = sel => groups.map(g => `<option ${g === sel ? 'selected' : ''}>${esc(g)}</option>`).join('');
+  const options = (g, sel) => {
+    const list = visibleEx().filter(e => inGroup(e, g)), cur = byId(sel);
+    if (cur && !list.includes(cur)) list.unshift(cur); // mantém selecionado um exercício antigo ou de outro grupo
+    return list.map(e => `<option value="${esc(e.id)}" ${e.id === (cur?.id) ? 'selected' : ''}>${esc(e.name)}</option>`).join('');
+  };
   const blocks = toBlocks(draft.items);
   return `${closeBtn}<h2>${draft.id ? 'Editar treino' : 'Criar meu treino'}</h2><form class="modal-form" id="workout-form">
-  <div class="toolbar" style="margin:0"><label style="flex:2">Nome do treino<input class="input" data-dn="name" required maxlength="50" placeholder="Ex.: Treino de segunda" value="${esc(draft.name)}"></label><label style="flex:2">Foco<input class="input" data-dn="focus" maxlength="60" placeholder="Ex.: peito e tríceps" value="${esc(draft.focus)}"></label></div>
+  <div class="toolbar" style="margin:0"><label style="flex:2">Nome do treino<input class="input" data-dn="name" required maxlength="50" placeholder="Ex.: Segunda" value="${esc(draft.name)}"></label><label style="flex:2">Foco<input class="input" data-dn="focus" maxlength="60" placeholder="Ex.: Peito" value="${esc(draft.focus)}"></label></div>
   <span class="helper">Marque “ligar ao anterior” para montar bi-set, tri-set ou super-set. Para drop-set, rest-pause ou pirâmide, escolha a técnica do exercício.</span>
   <div class="edit-list">${draft.items.map((it, i) => {
     const b = blocks.find(x => x.includes(i)), isHead = b[0] === i, label = b.length > 1 ? `<span class="tag tech">${isHead ? TECH[it.tech].label : 'ligado'}</span>` : '';
-    return `<div class="edit-row ${it.link ? 'linked' : ''}" data-i="${i}"><div class="edit-row-top"><select class="select" data-df="id">${options(it.id)}</select>${label}<button type="button" class="icon-button" data-action="ed-up" aria-label="Subir">↑</button><button type="button" class="icon-button" data-action="ed-down" aria-label="Descer">↓</button><button type="button" class="icon-button" data-action="ed-del" aria-label="Remover">✕</button></div>
+    return `<div class="edit-row ${it.link ? 'linked' : ''}" data-i="${i}"><div class="edit-pick"><label>Grupo muscular<select class="select" data-df="group">${groupOptions(rowGroup(it))}</select></label><label>Exercício<select class="select" data-df="id">${options(rowGroup(it), it.id)}</select></label></div>
+    <div class="edit-row-top">${label}<span class="spacer"></span><button type="button" class="icon-button" data-action="ed-up" aria-label="Subir">↑</button><button type="button" class="icon-button" data-action="ed-down" aria-label="Descer">↓</button><button type="button" class="icon-button" data-action="ed-del" aria-label="Remover">✕</button></div>
     <div class="edit-row-grid"><label>Séries<input class="input" type="number" data-df="sets" min="1" max="12" value="${it.sets}" ${it.link ? 'disabled' : ''}></label><label>Reps<input class="input" type="number" data-df="reps" min="1" max="100" value="${it.reps}"></label><label>Descanso (s)<input class="input" type="number" data-df="rest" min="0" max="600" value="${it.rest}"></label>
     <label>Técnica<select class="select" data-df="tech" ${it.link ? 'disabled' : ''}>${Object.entries(TECH).map(([k, t]) => `<option value="${k}" ${it.tech === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label></div>
     ${i > 0 ? `<label class="checkbox-row"><input type="checkbox" data-df="link" ${it.link ? 'checked' : ''}> Ligar ao exercício anterior (sem descanso entre eles)</label>` : ''}</div>`;
@@ -489,6 +500,7 @@ document.addEventListener('click', e => {
     'continue-stretch': () => { if (standaloneStretch) { standaloneStretch = false; activeWorkout = null; view = stretchReturnView; render(); toast('Alongamento concluído!'); } else { sessionPhase = 'workout'; renderCurrent(); } },
     'change-stretch': () => { activeWorkout.stretchType = b.dataset.type; renderCurrent(); },
     stretches: () => { stretchReturnView = view; standaloneStretch = true; view = 'run'; activeWorkout = { name: 'Alongamento', items: [], stretchType: b.dataset.type || 'superiores' }; sessionPhase = 'stretch'; renderCurrent(); },
+    'group-filter': () => { exerciseFilter = b.dataset.group; render(); },
     'new-workout': () => workoutModal(),
     'edit-workout': () => { const w = state.workouts.find(x => x.id === id); if (w) workoutModal(w); },
     'delete-workout': () => { if (confirm('Excluir este treino?')) { state.workouts = state.workouts.filter(w => w.id !== id); persist(); closeModal(); render(); toast('Treino excluído.'); } },
@@ -500,7 +512,7 @@ document.addEventListener('click', e => {
     'clear-photo': () => { const f = $('#exercise-form'); if (f) { f.elements.equipPhoto.value = ''; $('#photo-preview').innerHTML = ''; } },
     'export-catalog': exportCatalog,
     'import-catalog': () => $('#catalog-file').click(),
-    'ed-add': () => { draft.items.push({ id: exList()[0].id, sets: 3, reps: 10, rest: 60, tech: 'normal', link: false }); refreshEditor(); },
+    'ed-add': () => { { const prev = draft.items[draft.items.length - 1], g = prev ? (prev.g || byId(prev.id)?.group) : GROUPS[0]; draft.items.push({ g, id: visibleEx().find(e => inGroup(e, g))?.id || visibleEx()[0].id, sets: 3, reps: 10, rest: 60, tech: 'normal', link: false }); } refreshEditor(); },
     'ed-del': () => { if (draft.items.length > 1) { draft.items.splice(+b.closest('[data-i]').dataset.i, 1); draft.items = normalizeItems(draft.items); refreshEditor(); } else toast('O treino precisa de ao menos um exercício.'); },
     'ed-up': () => { const i = +b.closest('[data-i]').dataset.i; if (i > 0) { [draft.items[i - 1], draft.items[i]] = [draft.items[i], draft.items[i - 1]]; draft.items = normalizeItems(draft.items); refreshEditor(); } },
     'ed-down': () => { const i = +b.closest('[data-i]').dataset.i; if (i < draft.items.length - 1) { [draft.items[i + 1], draft.items[i]] = [draft.items[i], draft.items[i + 1]]; draft.items = normalizeItems(draft.items); refreshEditor(); } },
@@ -531,6 +543,7 @@ $('#modal').addEventListener('change', async e => {
   if (t.dataset.dn) { draft[t.dataset.dn] = t.value; return; }
   const df = t.dataset.df; if (!df) return;
   const i = +t.closest('[data-i]').dataset.i, it = draft.items[i];
+  if (df === 'group') { it.g = t.value; it.id = visibleEx().find(e => inGroup(e, t.value))?.id || it.id; refreshEditor(); return; }
   it[df] = t.type === 'checkbox' ? t.checked : ['sets', 'reps', 'rest'].includes(df) ? Math.max(0, Number(t.value) || 0) : t.value;
   if (df === 'link' || df === 'tech') { draft.items = normalizeItems(draft.items); refreshEditor(); }
 });
@@ -544,7 +557,6 @@ $('#view-container').addEventListener('input', e => {
 });
 $('#view-container').addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'exercise-filter') { exerciseFilter = t.value; render(); }
   if (t.id === 'equipment-filter') { equipmentFilter = t.value; render(); }
   if (t.id === 'level-filter') { levelFilter = t.value; render(); }
   if (t.id === 'manage-nogif') { manageNoGif = t.checked; render(); }
@@ -570,7 +582,7 @@ document.addEventListener('submit', async e => {
   if (fid === 'weekly-goal-form') { state.weeklyGoal = Math.max(1, Math.min(14, Number(d.get('goal')) || 4)); persist(); render(); toast('Meta semanal atualizada!'); }
   if (fid === 'gym-form') { state.settings.gymName = String(d.get('gymName') || '').trim(); persist(); render(); toast('Nome salvo!'); }
   if (fid === 'workout-form') {
-    const items = normalizeItems(draft.items);
+    const items = normalizeItems(draft.items).map(({ g, ...rest }) => rest);
     if (!items.length) { toast('Escolha ao menos um exercício.'); return; }
     const id = draft.id || `custom-${crypto.randomUUID()}`;
     const workout = { id, name: draft.name.trim() || 'Meu treino', focus: draft.focus.trim() || 'Treino personalizado', minutes: workoutMinutes(items), icon: '✳', items };

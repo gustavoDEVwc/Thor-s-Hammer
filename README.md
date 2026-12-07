@@ -4,7 +4,7 @@ Aplicativo de treino em HTML, CSS e JavaScript, com dados locais e sincronizaç�
 
 ## Funcionalidades
 
-- Biblioteca com 77 exercícios (básico e intermediário), busca e filtros por grupo, equipamento e nível.
+- Biblioteca com 116 exercícios organizados por grupo muscular (básico e intermediário), busca e filtros por grupo, equipamento e nível.
 - Execução em GIF: toque no exercício (biblioteca ou durante o treino) para ver o GIF, a descrição e o equipamento.
 - Técnicas: bi-set, tri-set, super-set, drop-set, rest-pause e pirâmide, no editor de treino e na tela de treino.
 - 10 treinos prontos (ABC, superiores/inferiores básico, super-set, tri-set, pernas intensivo, casa) e rotinas pessoais editáveis.

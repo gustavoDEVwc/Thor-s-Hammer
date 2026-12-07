@@ -1031,3 +1031,20 @@ textarea.input { resize: vertical; }
   .modal.wide { padding: 18px; }
   .manage-row .button { margin-left: auto; }
 }
+
+/* ===== v3: corrige zoom do Safari no iPhone e melhora seleção por grupo ===== */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
+/* iOS dá zoom automático em campos com fonte menor que 16px: garantimos 16px em todos eles */
+@media (hover: none) and (pointer: coarse), (max-width: 900px) {
+  input, select, textarea, .input, .select, .edit-row .input, .edit-row .select { font-size: 16px !important; }
+}
+.chip-row { display: flex; gap: 7px; overflow-x: auto; padding: 2px 0 12px; margin: 0 -2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.chip-row::-webkit-scrollbar { display: none; }
+.group-chip { flex: 0 0 auto; background: var(--surface); color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; transition: .15s; }
+.group-chip:hover { color: var(--text); border-color: #2f6ea8; }
+.group-chip.active { background: linear-gradient(135deg, #0b57b3, #168cff); border-color: transparent; color: #fff; box-shadow: 0 4px 14px rgba(22, 140, 255, .28); }
+.edit-pick { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.edit-pick label { display: grid; gap: 4px; font-size: 11px; color: var(--muted); }
+.edit-pick .select { width: 100%; }
+.edit-row-top .spacer { flex: 1; }
+@media (max-width: 700px) { .edit-pick { grid-template-columns: 1fr; } .edit-row-grid { grid-template-columns: 1fr 1fr; } }
