@@ -278,13 +278,19 @@ function renderStretches(type) {
 function renderRun() {
   if (!activeWorkout) return '';
   if (sessionPhase === 'stretch') return renderStretches(activeWorkout.stretchType || guessStretch(activeWorkout));
-  const blocks = toBlocks(activeWorkout.items);
-  return `<div class="run-header"><button class="button outline small" data-action="exit-session">← Sair</button><div><span class="section-label">TREINO EM ANDAMENTO</span><h2>${esc(activeWorkout.name)}</h2></div></div>
+  // Um exercício (ou bloco bi-set/tri-set/super-set) por vez na tela
+  const items = activeWorkout.items, blocks = toBlocks(items), total = blocks.length;
+  const step = Math.min(Math.max(0, state.activeSession?.step || 0), total - 1), last = step === total - 1;
+  const nextNames = last ? '' : blocks[step + 1].map(k => exName(items[k])).join(' + ');
+  return `<div class="run-header"><button class="button outline small" data-action="exit-session">← Sair</button><div><span class="section-label">${esc(activeWorkout.name).toUpperCase()}</span><h2>Exercício ${step + 1} de ${total}</h2></div></div>
+  <div class="step-progress" aria-hidden="true"><span style="width:${Math.round((step + 1) / total * 100)}%"></span></div>
   ${renderTimer()}
   <label class="checkbox-row auto-rest"><input type="checkbox" id="auto-rest" ${state.settings.autoRest ? 'checked' : ''}> Iniciar o descanso automaticamente ao concluir a série</label>
-  ${blocks.map((b, bi) => renderBlock(b, bi)).join('')}
-  <div class="panel"><div class="panel-head"><h3>Depois do treino</h3><span class="tag orange">CARDIO · ${cardioTarget()} MIN</span></div><p class="helper">Quando terminar, registre seu cardio progressivo.</p><button class="button soft small" data-action="cardio">Registrar cardio</button></div>
-  <button class="button full" style="margin-top:14px" data-action="finish-session">Concluir treino ✓</button>`;
+  ${renderBlock(blocks[step], step)}
+  ${last ? `<div class="panel" style="margin-top:14px"><div class="panel-head"><h3>Depois do treino</h3><span class="tag orange">CARDIO · ${cardioTarget()} MIN</span></div><p class="helper">Quando terminar, registre seu cardio progressivo.</p><button class="button soft small" data-action="cardio">Registrar cardio</button></div>` : ''}
+  <button class="button big full" data-action="${last ? 'finish-session' : 'next-ex'}">${last ? 'Concluir treino ✓' : 'Ir para o próximo exercício →'}</button>
+  <p class="next-hint">${last ? 'Último exercício do treino. Mandou bem!' : `Próximo exercício: <strong>${esc(nextNames)}</strong>`}</p>
+  ${step > 0 ? '<button class="text-button prev-ex" data-action="prev-ex">← Exercício anterior</button>' : ''}`;
 }
 function renderBlock(idxs, bi) {
   const items = activeWorkout.items, head = items[idxs[0]], tech = techOf(head), multi = idxs.length > 1, sets = Number(head.sets) || 3, values = state.activeSession?.values || {};
@@ -402,7 +408,7 @@ function refreshEditor() { $('#modal').innerHTML = editorHTML(); }
 
 function trophyModal() {
   openModal(`${closeBtn}<h2>Editar troféus</h2><p class="helper">Personalize nome e dias. Em imagem, use um emoji ou cole o link HTTPS da arte do troféu.</p>
-  <form id="trophy-form" class="modal-form" style="max-height:55vh;overflow:auto">${state.trophies.map((t, i) => `<div style="display:grid;grid-template-columns:1fr 72px minmax(90px,1.2fr);gap:7px;align-items:end"><label>Nome<input class="input" name="name-${i}" maxlength="20" value="${esc(t.name)}"></label><label>Dias<input class="input" type="number" min="1" max="365" name="days-${i}" value="${t.days}"></label><label>Imagem<input class="input" name="image-${i}" maxlength="300" value="${esc(t.image)}" placeholder="🥉 ou https://..."></label></div>`).join('')}
+  <form id="trophy-form" class="modal-form">${state.trophies.map((t, i) => `<div style="display:grid;grid-template-columns:1fr 72px minmax(90px,1.2fr);gap:7px;align-items:end"><label>Nome<input class="input" name="name-${i}" maxlength="20" value="${esc(t.name)}"></label><label>Dias<input class="input" type="number" min="1" max="365" name="days-${i}" value="${t.days}"></label><label>Imagem<input class="input" name="image-${i}" maxlength="300" value="${esc(t.image)}" placeholder="🥉 ou https://..."></label></div>`).join('')}
   <div class="modal-actions"><button type="button" class="button outline" data-action="close-modal">Cancelar</button><button class="button">Salvar alterações</button></div></form>`);
 }
 function authModal() {
@@ -422,8 +428,12 @@ function registerCardio() {
    ============================================================ */
 function startWorkout(id) {
   activeWorkout = resolveWorkout(id); activeWorkout.stretchType = guessStretch(activeWorkout); standaloneStretch = false;
-  state.activeSession = { workoutId: activeWorkout.id, startedAt: Date.now(), values: {}, timerUntil: null, timerRemaining: 0, timerStatus: '' };
+  state.activeSession = { workoutId: activeWorkout.id, startedAt: Date.now(), step: 0, values: {}, timerUntil: null, timerRemaining: 0, timerStatus: '' };
   persist(); sessionPhase = 'stretch'; view = 'run'; render();
+}
+function goStep(delta) {
+  const s = state.activeSession; if (!s) return;
+  s.step = Math.max(0, (s.step || 0) + delta); persist(); renderCurrent(); window.scrollTo(0, 0);
 }
 function startTimer(seconds) {
   if (!state.activeSession) return;
@@ -526,6 +536,8 @@ document.addEventListener('click', e => {
     'pause-timer': pauseTimer,
     'resume-timer': () => startTimer(state.activeSession?.timerRemaining || 60),
     'stop-timer': stopTimer,
+    'next-ex': () => goStep(1),
+    'prev-ex': () => goStep(-1),
     'finish-session': finishSession,
     'exit-session': () => { if (confirm('Sair do treino? O progresso desta sessão será descartado.')) { state.activeSession = null; clearInterval(timerInterval); persist(); activeWorkout = null; view = 'treinos'; render(); } },
     cardio: registerCardio,

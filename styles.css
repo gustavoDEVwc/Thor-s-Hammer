@@ -1080,3 +1080,29 @@ body.scroll-locked { position: fixed; left: 0; right: 0; width: 100%; overflow: 
 }
 .modal-form label.checkbox-row, .modal label.checkbox-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
 .modal-form label.checkbox-row input { width: auto; flex: 0 0 auto; }
+
+/* ===== v5: treino em foco (um exercício por vez), tabela alinhada e caixas maiores ===== */
+.step-progress { height: 6px; border-radius: 99px; background: #1a222c; overflow: hidden; margin: 2px 0 14px; }
+.step-progress span { display: block; height: 100%; background: linear-gradient(90deg, #0b57b3, #4db3ff); border-radius: 99px; transition: width .25s; }
+.run-exercise { padding: 20px 16px; }
+.run-exercise .ex-link { font-size: 22px; line-height: 1.2; }
+.run-exercise-top { align-items: flex-start; gap: 10px; }
+.set-table { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) 62px 46px; gap: 12px 8px; align-items: center; justify-items: center; margin-top: 16px; }
+.set-table > span:nth-child(-n+5) { font: 10px "DM Mono", monospace; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); text-align: center; }
+.set-table > span:nth-child(n+6) { font-size: 20px; font-weight: 700; color: var(--text); text-align: center; }
+.set-table .input { width: 100%; height: 58px; padding: 0 6px; text-align: center; border-radius: 14px; }
+.set-table input[type="checkbox"] { -webkit-appearance: none; appearance: none; width: 46px; height: 46px; margin: 0; border-radius: 13px; border: 2px solid #4a5868; background: #0d1116; display: grid; place-content: center; cursor: pointer; transition: .12s; }
+.set-table input[type="checkbox"]::after { content: "✓"; font-size: 28px; line-height: 1; color: #fff; transform: scale(0); transition: transform .12s; }
+.set-table input[type="checkbox"]:checked { background: #168cff; border-color: #168cff; box-shadow: 0 4px 14px rgba(22, 140, 255, .35); }
+.set-table input[type="checkbox"]:checked::after { transform: scale(1); }
+.set-table .text-button { width: 46px; height: 46px; font-size: 22px; border-radius: 12px; display: grid; place-items: center; padding: 0; }
+.button.big { min-height: 62px; font-size: 17px; margin-top: 16px; }
+.button.full { width: 100%; justify-content: center; }
+.next-hint { text-align: center; color: var(--muted); font-size: 13px; margin: 12px 0 4px; line-height: 1.5; }
+.next-hint strong { color: #9fd0ff; font-weight: 600; }
+.prev-ex { display: block; margin: 10px auto 0; padding: 10px 14px; }
+@media (max-width: 700px) {
+  .set-table { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr) 58px 44px; gap: 12px 6px; }
+  .set-table .input { font-size: 22px !important; height: 60px; }
+  .set-table input[type="checkbox"] { width: 48px; height: 48px; }
+}
