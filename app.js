@@ -206,15 +206,15 @@ function renderCurrent() { if (view === 'run') { header(); $('#view-container').
 function renderHome() {
   const days = weekDates(), done = new Set(state.logs.map(l => l.date)), count = currentWeekCount(), next = suggestNext() || presetWorkouts[0];
   const mins = state.logs.reduce((a, l) => a + (l.minutes || 0), 0);
-  return `<section class="hero-card"><div><span class="section-label">UM DIA DE CADA VEZ</span><h2>Seu próximo treino<br>começa com você.</h2><p>Um passo de cada vez já é progresso.</p><div class="hero-actions"><button class="button dark" data-action="start" data-id="${esc(next.id)}">Começar treino <span>↗</span></button></div></div></section>
-  <section class="dashboard-grid"><article class="panel"><div class="panel-head"><h3>Esta semana</h3><button class="text-button" data-view="metas">Ver metas ↗</button></div>
-    <div class="stat-row"><div class="stat-card"><div class="number">${count}<span class="unit">/${state.weeklyGoal}</span></div><small>treinos concluídos</small></div><div class="stat-card"><div class="number">${streak()} <span class="unit">✳</span></div><small>dias em sequência</small></div><div class="stat-card"><div class="number">${mins}<span class="unit"> min</span></div><small>tempo de treino</small></div></div>
+  return `<section class="hero-card"><div><span class="section-label">UM DIA DE CADA VEZ</span><h2>Seu próximo treino<br>começa com você.</h2><p>Um passo de cada vez já é progresso.</p><div class="hero-actions"><button class="button dark" data-action="start" data-id="${esc(next.id)}">Começar treino <span>↗︎</span></button></div></div></section>
+  <section class="dashboard-grid"><article class="panel"><div class="panel-head"><h3>Esta semana</h3><button class="text-button" data-view="metas">Ver metas ↗︎</button></div>
+    <div class="stat-row"><div class="stat-card"><div class="number">${count}<span class="unit">/${state.weeklyGoal}</span></div><small>treinos concluídos</small></div><div class="stat-card"><div class="number">${streak()} <span class="unit">✳︎</span></div><small>dias em sequência</small></div><div class="stat-card"><div class="number">${mins}<span class="unit"> min</span></div><small>tempo de treino</small></div></div>
     <div class="week-bars">${days.map(d => `<div class="day-col"><div class="bar-track"><div class="bar-fill ${done.has(d.date) ? 'done' : ''}" style="height:${done.has(d.date) ? '100%' : '8%'}"></div></div><span>${d.label}</span></div>`).join('')}</div></article>
     <article class="panel"><div class="panel-head"><h3>Para hoje</h3><span class="tag">SUGESTÃO</span></div>
-      <div class="workout-row"><div class="workout-icon">${esc(next.icon || '✳')}</div><div><strong>${esc(next.name)}</strong><small>${next.items.length} exercícios · ${workoutMinutes(normalizeItems(next.items))} min</small></div><button class="icon-button row-end" data-action="start" data-id="${esc(next.id)}" aria-label="Começar treino">→</button></div>
+      <div class="workout-row"><div class="workout-icon">${esc(next.icon || '✳︎')}</div><div><strong>${esc(next.name)}</strong><small>${next.items.length} exercícios · ${workoutMinutes(normalizeItems(next.items))} min</small></div><button class="icon-button row-end" data-action="start" data-id="${esc(next.id)}" aria-label="Começar treino">→</button></div>
       <div class="workout-row"><div class="workout-icon">♡</div><div><strong>Cardio progressivo</strong><small>Meta de hoje: ${cardioTarget()} minutos</small></div><button class="icon-button row-end" data-action="cardio">＋</button></div></article></section>
-  <section class="dashboard-grid"><article class="panel"><div class="panel-head"><h3>Seu próximo marco</h3><button class="text-button" data-view="metas">Conquistas ↗</button></div>${renderNextTrophy()}</article>
-    <article class="panel"><div class="panel-head"><h3>Alongue antes do treino</h3><span class="tag orange">5 MIN</span></div><p class="helper">Prepare o corpo com movimentos leves antes de começar.</p><button class="button soft small" data-action="stretches">Ver alongamentos ↗</button></article></section>`;
+  <section class="dashboard-grid"><article class="panel"><div class="panel-head"><h3>Seu próximo marco</h3><button class="text-button" data-view="metas">Conquistas ↗︎</button></div>${renderNextTrophy()}</article>
+    <article class="panel"><div class="panel-head"><h3>Alongue antes do treino</h3><span class="tag orange">5 MIN</span></div><p class="helper">Prepare o corpo com movimentos leves antes de começar.</p><button class="button soft small" data-action="stretches">Ver alongamentos ↗︎</button></article></section>`;
 }
 function renderNextTrophy() {
   const s = streak(), next = [...state.trophies].sort((a, b) => a.days - b.days).find(t => t.days > s);
@@ -233,9 +233,9 @@ function renderWorkouts() {
 function workoutCard(w, custom) {
   const items = normalizeItems(w.items.map(i => Array.isArray(i) ? { id: i[0], sets: i[1], reps: i[2] } : i));
   const techs = [...new Set(items.map(techOf).filter(t => t !== 'normal'))].map(t => `<span class="tag">${TECH[t].label}</span>`).join('');
-  return `<article class="workout-card"><div class="panel-head" style="margin:0"><span class="card-symbol">${esc(w.icon || '✳')}</span>${custom ? `<button class="icon-button" data-action="edit-workout" data-id="${esc(w.id)}" aria-label="Editar">✎</button>` : `<span class="level-chip">${esc(w.level || '')}</span>`}</div>
+  return `<article class="workout-card"><div class="panel-head" style="margin:0"><span class="card-symbol">${esc(w.icon || '✳︎')}</span>${custom ? `<button class="icon-button" data-action="edit-workout" data-id="${esc(w.id)}" aria-label="Editar">✎</button>` : `<span class="level-chip">${esc(w.level || '')}</span>`}</div>
   <h3>${esc(w.name)}</h3><p>${esc(w.focus || 'Treino personalizado')}<br>${items.length} exercícios · ${workoutMinutes(items)} min</p>${techs ? `<div class="chips">${techs}</div>` : ''}
-  <div class="card-bottom"><small>${custom ? 'PERSONALIZADO' : 'SUGESTÃO'}</small><button class="button soft small" data-action="start" data-id="${esc(w.id)}">Começar ↗</button></div></article>`;
+  <div class="card-bottom"><small>${custom ? 'PERSONALIZADO' : 'SUGESTÃO'}</small><button class="button soft small" data-action="start" data-id="${esc(w.id)}">Começar ↗︎</button></div></article>`;
 }
 
 function renderExercises() {
@@ -243,22 +243,22 @@ function renderExercises() {
   const list = visibleEx().filter(e => (exerciseFilter === 'Todos' || inGroup(e, exerciseFilter)) && (equipmentFilter === 'Todos os equipamentos' || e.equipment === equipmentFilter) && (levelFilter === 'Todos os níveis' || e.level === levelFilter) && `${e.name} ${e.group} ${(e.also || []).join(' ')} ${e.tool || ''}`.toLowerCase().includes(exerciseSearch.toLowerCase()));
   const opts = (arr, cur) => arr.map(g => `<option ${cur === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
   const chips = ['Todos', ...groupsInUse()].map(g => `<button class="group-chip ${exerciseFilter === g ? 'active' : ''}" data-action="group-filter" data-group="${esc(g)}">${esc(g)}</button>`).join('');
-  return `<div class="section-heading"><div><h2>Encontre seu movimento</h2><p>${visibleEx().length} exercícios. Toque em um para ver a execução.</p></div><button class="button" data-view="gestao">⚙ Gestão</button></div>
+  return `<div class="section-heading"><div><h2>Encontre seu movimento</h2><p>${visibleEx().length} exercícios. Toque em um para ver a execução.</p></div><button class="button" data-view="gestao">⚙︎ Gestão</button></div>
   <div class="chip-row" role="group" aria-label="Grupo muscular">${chips}</div>
   <div class="toolbar"><input class="input search-input" id="exercise-search" placeholder="⌕  Buscar exercício" value="${esc(exerciseSearch)}">
   <select class="select" id="equipment-filter">${opts(['Todos os equipamentos', 'Sem equipamento', 'Equipamento'], equipmentFilter)}</select>
   <select class="select" id="level-filter">${opts(levels, levelFilter)}</select></div>
-  <div class="exercise-grid">${list.map(e => `<article class="exercise-card clickable" data-action="show-ex" data-id="${esc(e.id)}"><div class="card-top"><span class="tag ${e.equipment === 'Equipamento' ? 'orange' : ''}">${esc(exerciseFilter !== 'Todos' && inGroup(e, exerciseFilter) ? exerciseFilter : e.group)}</span>${safeUrl(e.gif) ? '<span class="gif-badge">▶ GIF</span>' : ''}</div><h3>${esc(e.name)}</h3><p>${esc(e.detail)}</p><div class="exercise-meta">${esc(e.tool || e.equipment)} · ${esc(e.level)}${e.equipNumber ? ` · Nº ${esc(e.equipNumber)}` : ''}</div></article>`).join('') || '<div class="empty-state">Nenhum exercício encontrado.</div>'}</div>`;
+  <div class="exercise-grid">${list.map(e => `<article class="exercise-card clickable" data-action="show-ex" data-id="${esc(e.id)}"><div class="card-top"><span class="tag ${e.equipment === 'Equipamento' ? 'orange' : ''}">${esc(exerciseFilter !== 'Todos' && inGroup(e, exerciseFilter) ? exerciseFilter : e.group)}</span>${safeUrl(e.gif) ? '<span class="gif-badge">▶︎ GIF</span>' : ''}</div><h3>${esc(e.name)}</h3><p>${esc(e.detail)}</p><div class="exercise-meta">${esc(e.tool || e.equipment)} · ${esc(e.level)}${e.equipNumber ? ` · Nº ${esc(e.equipNumber)}` : ''}</div></article>`).join('') || '<div class="empty-state">Nenhum exercício encontrado.</div>'}</div>`;
 }
 
 function renderGoals() {
   const s = streak(), weekCount = currentWeekCount(), target = cardioTarget();
   const cardioWeek = state.cardioStart ? Math.floor((new Date(`${localDate()}T12:00:00`) - new Date(`${state.cardioStart}T12:00:00`)) / 86400000 / 7) + 1 : 1;
   return `<div class="section-heading"><div><h2>Constância que vira conquista</h2><p>Defina um ritmo possível e celebre cada etapa.</p></div></div>
-  <div class="streak-banner"><span class="fire">✳</span><div><p><strong>${s} ${s === 1 ? 'dia' : 'dias'} seguidos</strong> de movimento</p><small>Seu próximo treino pode continuar essa sequência.</small></div></div>
+  <div class="streak-banner"><span class="fire">✳︎</span><div><p><strong>${s} ${s === 1 ? 'dia' : 'dias'} seguidos</strong> de movimento</p><small>Seu próximo treino pode continuar essa sequência.</small></div></div>
   <div class="goal-layout"><article class="panel"><div class="panel-head"><h3>Meta semanal</h3><span class="tag">TREINOS</span></div><div class="goal-number">${weekCount}<span> de ${state.weeklyGoal} nesta semana</span></div><div class="goal-progress"><span style="width:${Math.min(100, weekCount / state.weeklyGoal * 100)}%"></span></div>
     <form id="weekly-goal-form" class="toolbar"><input class="input" type="number" name="goal" min="1" max="14" value="${state.weeklyGoal}" aria-label="Treinos por semana"><button class="button small">Salvar meta</button></form></article>
-  <article class="panel"><div class="panel-head"><h3>Cardio progressivo</h3><span class="tag orange">SEMANA ${cardioWeek}</span></div><div class="goal-number">${target}<span> min por treino</span></div><p class="helper">Começamos com 10 min e somamos 5 min por semana até chegar a 60.</p><div class="goal-progress"><span style="width:${Math.round(target / 60 * 100)}%"></span></div><button class="button soft small" data-action="cardio">Registrar cardio de hoje ↗</button></article></div>
+  <article class="panel"><div class="panel-head"><h3>Cardio progressivo</h3><span class="tag orange">SEMANA ${cardioWeek}</span></div><div class="goal-number">${target}<span> min por treino</span></div><p class="helper">Começamos com 10 min e somamos 5 min por semana até chegar a 60.</p><div class="goal-progress"><span style="width:${Math.round(target / 60 * 100)}%"></span></div><button class="button soft small" data-action="cardio">Registrar cardio de hoje ↗︎</button></article></div>
   <div class="panel" style="margin-bottom:17px"><div class="panel-head"><h3>Seus troféus de sequência</h3><button class="button outline small" data-action="edit-trophies">✎ Editar troféus</button></div><p class="helper" style="margin-bottom:16px">Ajuste os dias e o emoji ou link da imagem de cada conquista.</p>
   <div class="trophy-grid">${state.trophies.slice().sort((a, b) => a.days - b.days).map(t => `<article class="trophy-card ${s >= t.days ? 'earned' : 'locked'}"><div class="trophy-img">${trophyVisual(t.image)}</div><h3>${esc(t.name)}</h3><small>${t.days} dias ${s >= t.days ? '· conquistado' : ''}</small></article>`).join('')}</div></div>
   <div class="section-heading"><div><h2>Mobilidade antes do treino</h2><p>Escolha a sequência que combina com o treino do dia.</p></div></div>
@@ -270,8 +270,8 @@ function renderStretches(type) {
   return `<div class="run-header"><button class="button outline small" data-action="back">← Voltar</button><div><span class="section-label">PREPARAÇÃO</span><h2>Alongamento · ${type}</h2></div></div>
   <p class="helper" style="font-size:13px">Faça os movimentos com leveza, sem forçar a amplitude. O aquecimento é uma preparação, não precisa causar dor.</p>
   <div class="toolbar"><button class="button soft small" data-action="change-stretch" data-type="superiores">Superiores</button><button class="button soft small" data-action="change-stretch" data-type="inferiores">Inferiores</button></div>
-  <div class="stretch-grid">${items.map((s, i) => `<article class="stretch-card"><span class="stretch-icon">${['◌', '↗', '⟳', '⌁'][i]}</span><h3>${esc(s[0])}</h3><p>${esc(s[1])}</p><span class="duration">${esc(s[2])}</span></article>`).join('')}</div>
-  <button class="button" style="margin-top:17px" data-action="continue-stretch">${standaloneStretch ? 'Concluir alongamento ✓' : 'Continuar para o treino ↗'}</button>`;
+  <div class="stretch-grid">${items.map((s, i) => `<article class="stretch-card"><span class="stretch-icon">${['◌', '↗︎', '⟳', '⌁'][i]}</span><h3>${esc(s[0])}</h3><p>${esc(s[1])}</p><span class="duration">${esc(s[2])}</span></article>`).join('')}</div>
+  <button class="button" style="margin-top:17px" data-action="continue-stretch">${standaloneStretch ? 'Concluir alongamento ✓' : 'Continuar para o treino ↗︎'}</button>`;
 }
 
 /* ---------- Treino em andamento ---------- */
@@ -288,14 +288,14 @@ function renderRun() {
 }
 function renderBlock(idxs, bi) {
   const items = activeWorkout.items, head = items[idxs[0]], tech = techOf(head), multi = idxs.length > 1, sets = Number(head.sets) || 3, values = state.activeSession?.values || {};
-  const names = idxs.map((k, n) => `<button class="ex-link" data-action="show-ex" data-id="${esc(items[k].id)}">${multi ? String.fromCharCode(65 + n) + '. ' : ''}${esc(exName(items[k]))} <span class="play">▶</span></button>`).join('');
+  const names = idxs.map((k, n) => `<button class="ex-link" data-action="show-ex" data-id="${esc(items[k].id)}">${multi ? String.fromCharCode(65 + n) + '. ' : ''}${esc(exName(items[k]))} <span class="play">▶︎</span></button>`).join('');
   const rows = Array.from({ length: sets }, (_, i) => idxs.map((k, n) => {
     const it = items[k], v = values[`${k}-${i}`] || {}, last = lastLoad(it.id), isLast = n === idxs.length - 1;
     return `<span>${i + 1}${multi ? String.fromCharCode(65 + n) : ''}</span>
       <input class="input" type="number" min="0" step="0.5" inputmode="decimal" placeholder="${last || 0}" data-session-field="${k}-${i}-weight" value="${esc(v.weight ?? it.weight ?? '')}">
       <input class="input" type="number" min="1" inputmode="numeric" placeholder="${it.reps || 10}" data-session-field="${k}-${i}-reps" value="${esc(v.reps ?? it.reps ?? 10)}">
       <input type="checkbox" aria-label="Série ${i + 1} concluída" data-session-check="${k}-${i}" ${v.done ? 'checked' : ''}>
-      ${isLast ? `<button class="text-button" data-action="start-timer" data-seconds="${it.rest ?? 60}" aria-label="Iniciar descanso">⏱</button>` : '<span></span>'}`;
+      ${isLast ? `<button class="text-button" data-action="start-timer" data-seconds="${it.rest ?? 60}" aria-label="Iniciar descanso">⏱︎</button>` : '<span></span>'}`;
   }).join('')).join('');
   const hints = idxs.map(k => { const l = lastLoad(items[k].id); return l ? `${esc(exName(items[k]))}: última carga ${l} kg` : ''; }).filter(Boolean).join(' · ');
   const lastRest = items[idxs[idxs.length - 1]].rest ?? 60;
@@ -309,7 +309,7 @@ function renderTimer() {
   const rem = until ? Math.max(0, Math.ceil((until - Date.now()) / 1000)) : Math.max(0, s?.timerRemaining || 0);
   const status = active ? 'Cronômetro ativo' : s?.timerStatus === 'done' ? 'Descanso finalizado' : s?.timerStatus === 'off' ? 'Cronômetro desligado' : rem ? 'Cronômetro pausado' : 'Pronto para sua próxima série';
   return `<div class="timer-panel"><div><span class="section-label">TEMPO DE DESCANSO</span><div class="timer-time" id="timer-display">${pad(Math.floor(rem / 60))}:${pad(rem % 60)}</div><div id="timer-status" class="timer-status">${status}</div></div>
-  <div class="timer-actions">${active ? '<button class="button soft" data-action="pause-timer">Ⅱ Pausar</button>' : rem ? '<button class="button soft" data-action="resume-timer">▶ Continuar</button>' : '<button class="button soft" data-action="start-timer" data-seconds="60">⏱ Iniciar 60 s</button>'}<button class="button outline" data-action="stop-timer">■ Desligar</button></div></div>`;
+  <div class="timer-actions">${active ? '<button class="button soft" data-action="pause-timer">Ⅱ Pausar</button>' : rem ? '<button class="button soft" data-action="resume-timer">▶︎ Continuar</button>' : '<button class="button soft" data-action="start-timer" data-seconds="60">⏱︎ Iniciar 60 s</button>'}<button class="button outline" data-action="stop-timer">■ Desligar</button></div></div>`;
 }
 
 /* ---------- Gestão (dono da academia / personal) ---------- */
@@ -319,7 +319,7 @@ function renderManage() {
   return `<div class="section-heading"><div><h2>Painel de gestão</h2><p>Cadastre exercícios, GIFs e equipamentos. Edições em exercícios da base ficam salvas por cima dela.</p></div><button class="button" data-action="new-exercise">＋ Novo exercício</button></div>
   <div class="stat-row" style="margin-bottom:16px"><div class="stat-card"><div class="number">${all.length}</div><small>exercícios</small></div><div class="stat-card"><div class="number">${withGif}</div><small>com GIF</small></div><div class="stat-card"><div class="number">${withEquip}</div><small>com equipamento</small></div></div>
   <div class="goal-layout"><article class="panel"><div class="panel-head"><h3>Identidade da academia</h3></div><form id="gym-form" class="modal-form"><label>Nome exibido no app<input class="input" name="gymName" maxlength="40" placeholder="Ex.: Academia Força Total" value="${esc(state.settings.gymName)}"></label><button class="button small">Salvar nome</button></form></article>
-  <article class="panel"><div class="panel-head"><h3>Catálogo para os alunos</h3></div><p class="helper">Exporte seu catálogo (exercícios, GIFs, equipamentos e treinos criados por você) e publique o arquivo <strong>catalog.json</strong> junto do app. Todos os alunos passam a ver o mesmo conteúdo.</p><div class="toolbar" style="margin:12px 0 0"><button class="button soft small" data-action="export-catalog">⬇ Exportar catalog.json</button><button class="button outline small" data-action="import-catalog">⬆ Importar</button><input type="file" id="catalog-file" accept="application/json,.json" hidden></div></article></div>
+  <article class="panel"><div class="panel-head"><h3>Catálogo para os alunos</h3></div><p class="helper">Exporte seu catálogo (exercícios, GIFs, equipamentos e treinos criados por você) e publique o arquivo <strong>catalog.json</strong> junto do app. Todos os alunos passam a ver o mesmo conteúdo.</p><div class="toolbar" style="margin:12px 0 0"><button class="button soft small" data-action="export-catalog">⬇︎ Exportar catalog.json</button><button class="button outline small" data-action="import-catalog">⬆︎ Importar</button><input type="file" id="catalog-file" accept="application/json,.json" hidden></div></article></div>
   <div class="toolbar"><input class="input search-input" id="manage-search" placeholder="⌕  Buscar por nome, grupo, equipamento ou número" value="${esc(manageSearch)}"><label class="checkbox-row"><input type="checkbox" id="manage-nogif" ${manageNoGif ? 'checked' : ''}> Só sem GIF</label></div>
   <div class="manage-list">${list.map(e => `<div class="manage-row"><div class="manage-main"><strong>${esc(e.name)}</strong><small>${esc(e.group)} · ${esc(e.tool || e.equipment)}${e.equipName ? ` · ${esc(e.equipName)}${e.equipNumber ? ' nº ' + esc(e.equipNumber) : ''}` : ''}</small></div>
   <span class="tag ${safeUrl(e.gif) ? '' : 'orange'}">${safeUrl(e.gif) ? 'GIF ✓' : 'sem GIF'}</span>${state.overrides[e.id] ? '<span class="tag orange">editado</span>' : ''}${isCustom(e.id) ? '<span class="tag">novo</span>' : ''}<button class="button outline small" data-action="edit-exercise" data-id="${esc(e.id)}">Editar</button></div>`).join('') || '<div class="empty-state">Nada encontrado.</div>'}</div>`;
@@ -328,7 +328,11 @@ function renderManage() {
 /* ============================================================
    MODAIS
    ============================================================ */
-function openModal(html, wide = false) { const d = $('#modal'); d.classList.toggle('wide', wide); d.innerHTML = html; if (!d.open) d.showModal(); }
+let lockedScrollY = 0;
+function lockScroll() { if (document.body.classList.contains('scroll-locked')) return; lockedScrollY = window.scrollY; document.body.style.top = `-${lockedScrollY}px`; document.body.classList.add('scroll-locked'); }
+function unlockScroll() { if (!document.body.classList.contains('scroll-locked')) return; document.body.classList.remove('scroll-locked'); document.body.style.top = ''; window.scrollTo(0, lockedScrollY); }
+function openModal(html, wide = false) { const d = $('#modal'); d.classList.toggle('wide', wide); d.innerHTML = html; if (!d.open) { lockScroll(); d.showModal(); d.scrollTop = 0; } }
+$('#modal').addEventListener('close', unlockScroll); // também cobre o fechamento pela tecla Esc
 function closeModal() { $('#modal').close(); draft = null; }
 const closeBtn = '<button class="modal-close" data-action="close-modal" aria-label="Fechar">×</button>';
 
@@ -341,7 +345,7 @@ function exerciseDetailModal(id) {
   <h4>Como fazer</h4><p class="detail-text">${esc(e.detail)}</p>
   ${e.tips ? `<h4>Dicas</h4><p class="detail-text">${esc(e.tips)}</p>` : ''}${e.muscles ? `<p class="helper"><strong>Músculos:</strong> ${esc(e.muscles)}</p>` : ''}
   ${hasEquip ? `<div class="equip-card">${photo ? `<img src="${esc(photo)}" alt="Equipamento" referrerpolicy="no-referrer">` : ''}<div><span class="section-label">EQUIPAMENTO</span><strong>${esc(e.equipName || 'Equipamento')}</strong>${e.equipNumber ? `<small>Número ${esc(e.equipNumber)}</small>` : ''}</div></div>` : ''}
-  <div class="modal-actions" style="justify-content:space-between"><span style="display:flex;gap:8px;flex-wrap:wrap">${safeUrl(e.ref) ? `<a class="button soft small" href="${esc(e.ref)}" target="_blank" rel="noopener noreferrer">Guia completo ↗</a>` : ''}<a class="button outline small" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener noreferrer">Ver vídeos ↗</a></span><button class="button" data-action="close-modal">Fechar</button></div>`, true);
+  <div class="modal-actions" style="justify-content:space-between"><span style="display:flex;gap:8px;flex-wrap:wrap">${safeUrl(e.ref) ? `<a class="button soft small" href="${esc(e.ref)}" target="_blank" rel="noopener noreferrer">Guia completo ↗︎</a>` : ''}<a class="button outline small" href="https://www.youtube.com/results?search_query=${q}" target="_blank" rel="noopener noreferrer">Ver vídeos ↗︎</a></span><button class="button" data-action="close-modal">Fechar</button></div>`, true);
 }
 
 function exerciseFormModal(id) {
@@ -349,7 +353,7 @@ function exerciseFormModal(id) {
   const field = (name, label, attrs = '') => `<label>${label}<input class="input" name="${name}" value="${esc(e?.[name] || '')}" ${attrs}></label>`;
   openModal(`${closeBtn}<h2>${e ? 'Editar exercício' : 'Novo exercício'}</h2><form id="exercise-form" class="modal-form"><input type="hidden" name="id" value="${esc(id || '')}">
   ${field('name', 'Nome', 'required maxlength="60"')}
-  <div class="toolbar" style="margin:0"><label style="flex:1">Grupo muscular<input class="input" name="group" list="dl-groups" required value="${esc(e?.group || 'Peito')}"><datalist id="dl-groups">${groupsInUse().map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
+  <div class="field-row"><label style="flex:1">Grupo muscular<input class="input" name="group" list="dl-groups" required value="${esc(e?.group || 'Peito')}"><datalist id="dl-groups">${groupsInUse().map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
   <label style="flex:1">Tipo de equipamento<input class="input" name="tool" list="dl-tools" value="${esc(e?.tool || 'Peso corporal')}"><datalist id="dl-tools">${TOOLS.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
   <label style="flex:1">Nível<select class="select" name="level">${['Iniciante', 'Intermediário'].map(l => `<option ${e?.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
   <label>Como fazer<textarea class="input" name="detail" rows="3" maxlength="400">${esc(e?.detail || '')}</textarea></label>
@@ -357,7 +361,7 @@ function exerciseFormModal(id) {
   ${field('muscles', 'Músculos trabalhados', 'maxlength="80"')}
   <label>Link do GIF de execução (https://…)<input class="input" name="gif" type="url" placeholder="https://…" value="${esc(e?.gif || '')}"></label>
   <div class="equip-fields"><span class="section-label">EQUIPAMENTO DA ACADEMIA (opcional)</span>
-    <div class="toolbar" style="margin:8px 0 0"><label style="flex:2">Nome do equipamento<input class="input" name="equipName" maxlength="50" value="${esc(e?.equipName || '')}"></label><label style="flex:1">Número<input class="input" name="equipNumber" maxlength="10" value="${esc(e?.equipNumber || '')}"></label></div>
+    <div class="field-row name-num" style="margin-top:8px"><label style="flex:2">Nome do equipamento<input class="input" name="equipName" maxlength="50" value="${esc(e?.equipName || '')}"></label><label style="flex:1">Número<input class="input" name="equipNumber" maxlength="10" value="${esc(e?.equipNumber || '')}"></label></div>
     <label style="margin-top:8px">Foto do equipamento<input type="file" id="photo-file" accept="image/*"></label><input type="hidden" name="equipPhoto" value="${esc(e?.equipPhoto || '')}">
     <div class="photo-preview" id="photo-preview">${safeUrl(e?.equipPhoto) ? `<img src="${esc(e.equipPhoto)}" alt="">` : ''}</div><button type="button" class="text-button" data-action="clear-photo">Remover foto</button></div>
   <div class="modal-actions" style="justify-content:space-between"><span>${custom && e ? '<button type="button" class="button outline small" data-action="delete-exercise" data-id="' + esc(id) + '">Excluir</button>' : state.overrides[id] ? '<button type="button" class="button outline small" data-action="reset-exercise" data-id="' + esc(id) + '">Restaurar original</button>' : ''}</span>
@@ -381,7 +385,7 @@ function editorHTML() {
   };
   const blocks = toBlocks(draft.items);
   return `${closeBtn}<h2>${draft.id ? 'Editar treino' : 'Criar meu treino'}</h2><form class="modal-form" id="workout-form">
-  <div class="toolbar" style="margin:0"><label style="flex:2">Nome do treino<input class="input" data-dn="name" required maxlength="50" placeholder="Ex.: Segunda" value="${esc(draft.name)}"></label><label style="flex:2">Foco<input class="input" data-dn="focus" maxlength="60" placeholder="Ex.: Peito" value="${esc(draft.focus)}"></label></div>
+  <div class="field-row"><label style="flex:2">Nome do treino<input class="input" data-dn="name" required maxlength="50" placeholder="Ex.: Segunda" value="${esc(draft.name)}"></label><label style="flex:2">Foco<input class="input" data-dn="focus" maxlength="60" placeholder="Ex.: Peito" value="${esc(draft.focus)}"></label></div>
   <span class="helper">Marque “ligar ao anterior” para montar bi-set, tri-set ou super-set. Para drop-set, rest-pause ou pirâmide, escolha a técnica do exercício.</span>
   <div class="edit-list">${draft.items.map((it, i) => {
     const b = blocks.find(x => x.includes(i)), isHead = b[0] === i, label = b.length > 1 ? `<span class="tag tech">${isHead ? TECH[it.tech].label : 'ligado'}</span>` : '';
@@ -456,7 +460,7 @@ function finishSession() {
   }).filter(Boolean);
   const minutes = Math.max(1, Math.round((Date.now() - s.startedAt) / 60000));
   state.logs.push({ date: localDate(), minutes, workoutId: s.workoutId, workoutName: activeWorkout.name, details });
-  state.activeSession = null; clearInterval(timerInterval); persist(); activeWorkout = null; view = 'inicio'; render(); toast('Treino concluído. Mandou bem! ✳');
+  state.activeSession = null; clearInterval(timerInterval); persist(); activeWorkout = null; view = 'inicio'; render(); toast('Treino concluído. Mandou bem! ✳︎');
 }
 
 /* ============================================================
@@ -585,7 +589,7 @@ document.addEventListener('submit', async e => {
     const items = normalizeItems(draft.items).map(({ g, ...rest }) => rest);
     if (!items.length) { toast('Escolha ao menos um exercício.'); return; }
     const id = draft.id || `custom-${crypto.randomUUID()}`;
-    const workout = { id, name: draft.name.trim() || 'Meu treino', focus: draft.focus.trim() || 'Treino personalizado', minutes: workoutMinutes(items), icon: '✳', items };
+    const workout = { id, name: draft.name.trim() || 'Meu treino', focus: draft.focus.trim() || 'Treino personalizado', minutes: workoutMinutes(items), icon: '✳︎', items };
     const index = state.workouts.findIndex(x => x.id === id);
     if (index < 0) state.workouts.push(workout); else state.workouts[index] = workout;
     persist(); closeModal(); view = 'treinos'; render(); toast('Treino salvo!');

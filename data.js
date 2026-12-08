@@ -183,11 +183,11 @@ export const BLOCK_TECHS = Object.keys(TECH).filter(k => TECH[k].block);
 const P = (id, sets, reps, rest = 60, tech = 'normal', link = false) => ({ id, sets, reps, rest, tech, link });
 
 export const presetWorkouts = [
-  { id: 'fullbody-a', name: 'Corpo todo A', focus: 'Corpo todo', level: 'Iniciante', icon: '✳',
+  { id: 'fullbody-a', name: 'Corpo todo A', focus: 'Corpo todo', level: 'Iniciante', icon: '✳︎',
     items: [P('agachamento-livre', 3, 12), P('flexao', 3, 10), P('remada-baixa', 3, 12), P('hip-thrust', 3, 12), P('prancha', 3, 30)] },
-  { id: 'superiores', name: 'Superiores básico', focus: 'Peito, costas, ombros e braços', level: 'Iniciante', icon: '↗',
+  { id: 'superiores', name: 'Superiores básico', focus: 'Peito, costas, ombros e braços', level: 'Iniciante', icon: '↗︎',
     items: [P('supino-maquina', 3, 12), P('pulley-aberto', 3, 12), P('desenvolvimento-maquina', 3, 12), P('rosca-direta', 3, 12), P('triceps-pulley', 3, 12)] },
-  { id: 'inferiores', name: 'Inferiores básico', focus: 'Pernas e glúteos', level: 'Iniciante', icon: '↘',
+  { id: 'inferiores', name: 'Inferiores básico', focus: 'Pernas e glúteos', level: 'Iniciante', icon: '↘︎',
     items: [P('agachamento-livre', 3, 12), P('leg-press', 3, 12), P('extensora', 3, 12), P('mesa-flexora', 3, 12), P('panturrilha-maquina', 3, 15)] },
   { id: 'abc-a', name: 'ABC · A — Peito e tríceps', focus: 'Peito e tríceps', level: 'Iniciante', icon: 'A',
     items: [P('supino-reto', 4, 10, 75), P('supino-inclinado', 3, 10, 75), P('voador-maquina', 3, 12), P('triceps-pulley', 3, 12), P('triceps-corda', 3, 12)] },
@@ -195,7 +195,7 @@ export const presetWorkouts = [
     items: [P('pulley-aberto', 4, 10, 75), P('remada-baixa', 3, 10, 75), P('remada-serrote', 3, 10), P('rosca-direta', 3, 12), P('rosca-martelo', 3, 12)] },
   { id: 'abc-c', name: 'ABC · C — Pernas e ombros', focus: 'Pernas e ombros', level: 'Iniciante', icon: 'C',
     items: [P('leg-press', 4, 12, 90), P('extensora', 3, 12), P('mesa-flexora', 3, 12), P('panturrilha-maquina', 3, 15), P('desenvolvimento-maquina', 3, 12), P('elevacao-lateral', 3, 12)] },
-  { id: 'super-superiores', name: 'Superiores com super-set', focus: 'Peito, costas e braços', level: 'Intermediário', icon: '⚡',
+  { id: 'super-superiores', name: 'Superiores com super-set', focus: 'Peito, costas e braços', level: 'Intermediário', icon: '⚡︎',
     items: [P('supino-reto', 4, 8, 75, 'superset'), P('remada-curvada', 4, 8, 75, 'normal', true),
             P('rosca-alternada', 3, 10, 60, 'superset'), P('triceps-testa', 3, 10, 60, 'normal', true),
             P('elevacao-lateral', 3, 15, 45, 'dropset')] },
