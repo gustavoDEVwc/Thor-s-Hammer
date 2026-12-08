@@ -1,7 +1,7 @@
 // Service worker do Thor's Hammer: deixa o app abrir offline.
 // Ao mudar arquivos do app, aumente o número da versão para forçar a atualização.
-const CACHE = 'thors-hammer-v5';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'firebase-config.js', 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'thors-hammer-v6';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'data.js', 'backend.js', 'academy.js', 'firebase-config.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

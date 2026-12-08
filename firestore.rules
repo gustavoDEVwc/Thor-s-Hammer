@@ -1,9 +1,74 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Cada pessoa lê e grava apenas os próprios dados: users/{uid}/data/state
-    match /users/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function userDoc(uid) { return /databases/$(database)/documents/users/$(uid); }
+    // O administrador é definido SOMENTE no Console do Firebase: crie o documento admins/{UID}.
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
+    function isTrainer() { return signedIn() && exists(userDoc(me())) && get(userDoc(me())).data.role == 'trainer'; }
+    function isTrainerOf(studentUid) { return isTrainer() && exists(userDoc(studentUid)) && get(userDoc(studentUid)).data.trainerId == me(); }
+    function myTrainerId() { return get(userDoc(me())).data.trainerId; }
+
+    match /admins/{uid} {
+      allow get: if signedIn() && me() == uid;   // cada um só descobre se ELE é admin
+      allow list, write: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (me() == uid || isAdmin() || resource.data.role == 'trainer' || (isTrainer() && resource.data.trainerId == me()));
+      allow list: if signedIn() && (isAdmin() || (isTrainer() && resource.data.trainerId == me()));
+      // Quem cria conta entra sempre como aluno e sem personal.
+      allow create: if signedIn() && me() == uid && request.resource.data.role == 'student' && request.resource.data.trainerId == null;
+      // O usuário só muda o próprio nome; perfil e personal são definidos pelo administrador.
+      allow update: if isAdmin() || (signedIn() && me() == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']));
+      allow delete: if false;
+
+      // Dados pessoais do app (treinos próprios, histórico, troféus)
+      match /data/{doc} {
+        allow read: if signedIn() && (me() == uid || isTrainerOf(uid));
+        allow write: if signedIn() && me() == uid;
+      }
+    }
+
+    match /gym/{doc} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Catálogo compartilhado de exercícios (inclui GIFs, vídeos e fotos): só o administrador altera.
+    match /exercises/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // Treinos atribuídos a alunos: o personal responsável cria e edita; o aluno só lê.
+    match /workouts/{id} {
+      allow read: if signedIn() && (resource.data.studentId == me() || resource.data.trainerId == me() || isAdmin());
+      allow create: if isAdmin() || (isTrainer() && request.resource.data.trainerId == me() && isTrainerOf(request.resource.data.studentId));
+      allow update: if isAdmin() || (isTrainer() && resource.data.trainerId == me() && request.resource.data.trainerId == me() && request.resource.data.studentId == resource.data.studentId);
+      allow delete: if isAdmin() || (isTrainer() && resource.data.trainerId == me());
+    }
+
+    // Catálogo de modelos de cada personal (privado dele)
+    match /templates/{id} {
+      allow read: if signedIn() && (resource.data.trainerId == me() || isAdmin());
+      allow create: if isTrainer() && request.resource.data.trainerId == me();
+      allow update: if isTrainer() && resource.data.trainerId == me() && request.resource.data.trainerId == me();
+      allow delete: if isTrainer() && resource.data.trainerId == me();
+    }
+
+    // Pedidos de alteração de carga: o aluno cria/ajusta enquanto pendente; só o personal aprova ou recusa.
+    match /weightRequests/{id} {
+      allow read: if signedIn() && (resource.data.studentId == me() || resource.data.trainerId == me() || isAdmin());
+      allow create: if signedIn() && request.resource.data.studentId == me() && request.resource.data.status == 'pending' && request.resource.data.trainerId == myTrainerId();
+      allow update: if signedIn() && (
+        (resource.data.studentId == me() && resource.data.status == 'pending' && request.resource.data.status == 'pending'
+          && request.resource.data.studentId == me() && request.resource.data.trainerId == resource.data.trainerId)
+        || (resource.data.trainerId == me() && isTrainer() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolvedAt']))
+        || isAdmin());
+      allow delete: if signedIn() && ((resource.data.studentId == me() && resource.data.status == 'pending') || isAdmin());
     }
   }
 }

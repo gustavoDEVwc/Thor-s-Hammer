@@ -1,3 +1,5 @@
+import { createBackend } from './backend.js';
+import { createAcademy } from './academy.js';
 import { baseExercises, GROUPS, TOOLS, TECH, BLOCK_TECHS, LEGACY_IDS, presetWorkouts, stretches, trophyDefaults } from './data.js';
 
 /* ============================================================
@@ -32,7 +34,8 @@ let view = 'inicio', exerciseSearch = '', exerciseFilter = 'Todos', equipmentFil
 let manageSearch = '', manageNoGif = false;
 let sessionPhase = '', standaloneStretch = false, stretchReturnView = 'inicio', activeWorkout = null;
 let timerInterval = null, toastTimer = null, remoteTimer = null, draft = null;
-let firebase = null, firebaseEnabled = false, currentUser = null;
+let backend = null, currentUser = null, pendingName = '';
+let academy = null; // criado no fim do arquivo, quando as funções auxiliares já existem
 
 /* ============================================================
    UTILITÁRIOS
@@ -74,15 +77,19 @@ function persist() {
   catch { toast('Sem espaço no aparelho. Use fotos menores.'); }
   scheduleRemote();
 }
-const userDoc = () => firebase.doc(firebase.db, 'users', currentUser.uid, 'data', 'state');
+const statePath = () => `users/${currentUser.uid}/data/state`;
 function scheduleRemote() {
-  if (!currentUser || !firebase?.db) return;
+  if (!currentUser || !backend) return;
   setSync('Sincronizando…'); clearTimeout(remoteTimer);
-  remoteTimer = setTimeout(async () => {
-    try { await firebase.setDoc(userDoc(), state); setSync('Sincronizado'); }
-    catch { setSync('Erro ao sincronizar (limite de tamanho ou rede)'); }
-  }, 1500);
+  remoteTimer = setTimeout(pushRemote, 1500);
 }
+async function pushRemote() {
+  clearTimeout(remoteTimer); remoteTimer = null;
+  if (!currentUser || !backend) return;
+  try { await backend.set(statePath(), state); setSync('Sincronizado'); }
+  catch { setSync('Erro ao sincronizar (limite de tamanho ou rede)'); }
+}
+const flushRemote = async () => { if (remoteTimer) await pushRemote(); };
 
 /* ============================================================
    EXERCÍCIOS (base + catálogo da academia + criados + edições)
@@ -91,8 +98,10 @@ let exCache = null;
 const invalidateExercises = () => { exCache = null; };
 function exList() {
   if (exCache) return exCache;
-  const apply = e => ({ ...e, ...(catalog.overrides[e.id] || {}), ...(state.overrides[e.id] || {}) });
-  exCache = [...baseExercises, ...catalog.exercises, ...state.customExercises].map(apply);
+  const remote = academy?.exercises() || [], remoteById = Object.fromEntries(remote.map(e => [e.id, e]));
+  const baseIds = new Set(baseExercises.map(e => e.id)), extra = remote.filter(e => e.custom && !baseIds.has(e.id));
+  const apply = e => ({ ...e, ...(catalog.overrides[e.id] || {}), ...(state.overrides[e.id] || {}), ...(remoteById[e.id] || {}) });
+  exCache = [...baseExercises, ...catalog.exercises, ...state.customExercises, ...extra].map(apply);
   return exCache;
 }
 const byId = id => exList().find(e => e.id === (LEGACY_IDS[id] || id));
@@ -100,7 +109,8 @@ const visibleEx = () => exList().filter(e => !e.hidden);
 // Um exercício aparece no grupo principal e nos grupos secundários (ex.: Paralelas: Peito e Tríceps).
 const inGroup = (e, g) => e.group === g || (e.also || []).includes(g);
 const exName = it => byId(it.id)?.name || 'Exercício removido';
-const isCustom = id => state.customExercises.some(e => e.id === id);
+const isCustom = id => state.customExercises.some(e => e.id === id) || Boolean(academy?.isRemoteCustom(id));
+const hasOverride = id => (backend ? Boolean(academy?.hasRemote(id)) : Boolean(state.overrides[id]));
 const groupsInUse = () => [...new Set([...GROUPS, ...visibleEx().map(e => e.group)])];
 
 /* ============================================================
@@ -126,6 +136,7 @@ function normalizeItems(items) {
       b.slice(1).forEach(k => { list[k].sets = head.sets; list[k].tech = 'normal'; });
     } else if (BLOCK_TECHS.includes(head.tech)) head.tech = 'normal';
   });
+  list.forEach(it => { if (Array.isArray(it.weights)) { const n = Number(it.sets) || 3; it.weights = Array.from({ length: n }, (_, i) => Number(it.weights[i]) || 0); } });
   return list;
 }
 function workoutMinutes(items) {
@@ -135,10 +146,11 @@ function workoutMinutes(items) {
   }, 0);
   return Math.max(10, Math.round(total + 5));
 }
-const allWorkouts = () => [...presetWorkouts, ...catalog.workouts, ...state.workouts];
+const allWorkouts = () => [...presetWorkouts, ...catalog.workouts, ...state.workouts, ...(academy?.assigned() || [])];
 const resolveWorkout = id => {
   const w = JSON.parse(JSON.stringify(allWorkouts().find(x => x.id === id) || presetWorkouts[0]));
   w.items = normalizeItems(w.items.map(i => Array.isArray(i) ? { id: i[0], sets: i[1], reps: i[2] } : i));
+  w.assigned = (academy?.assigned() || []).some(x => x.id === id); // estrutura travada: o aluno só ajusta cargas
   return w;
 };
 const guessStretch = w => (/perna|inferior|gl[uú]teo|quadr|posterior|panturrilha/i.test(w?.focus || '') ? 'inferiores' : 'superiores');
@@ -187,18 +199,31 @@ function cardioTarget() {
    TELAS
    ============================================================ */
 const TITLES = { inicio: 'Bora treinar', treinos: 'Meus treinos', exercicios: 'Biblioteca', metas: 'Seu progresso', gestao: 'Gestão', run: 'Treino em andamento' };
-function gymName() { return catalog.gymName || state.settings.gymName || ''; }
+function gymName() { return academy?.gymName() || catalog.gymName || state.settings.gymName || ''; }
+function applyRoleUI() {
+  const info = !backend ? { visible: true, label: 'Gestão', badge: 0 } : academy.tabInfo();
+  document.querySelectorAll('.nav-link[data-view="gestao"]').forEach(b => {
+    b.hidden = !info.visible; b.querySelector('.nav-badge')?.remove();
+    const small = b.querySelector('small'); if (small) small.textContent = info.label; else b.lastChild.textContent = info.label;
+    if (info.badge) b.insertAdjacentHTML('beforeend', `<i class="nav-badge">${info.badge}</i>`);
+  });
+  TITLES.gestao = info.label;
+  const p = academy?.active() ? academy.profileInfo() : null;
+  $('#profile-name').textContent = p ? p.name : 'Meu espaço'; $('#avatar').textContent = (p?.name || 'V')[0].toUpperCase(); $('#avatar-top').textContent = $('#avatar').textContent; $('#account-top').classList.toggle('signed', Boolean(p));
+}
 function header() {
+  applyRoleUI();
   $('#streak-count').textContent = streak();
   $('#date-label').textContent = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toUpperCase();
   $('#page-title').innerHTML = `${TITLES[view]}<span class="title-period">.</span>`;
   const sub = $('#brand-sub'); if (sub) sub.textContent = (gymName() || 'SEU TREINO, SEU RITMO').toUpperCase();
 }
 function render() {
+  if (view === 'gestao' && backend && !academy.tabInfo().visible) view = 'inicio';
   header();
   document.querySelectorAll('.nav-link').forEach(b => b.classList.toggle('active', b.dataset.view === view));
   const root = $('#view-container'); root.className = 'view-content';
-  const views = { inicio: renderHome, treinos: renderWorkouts, exercicios: renderExercises, run: renderRun, gestao: renderManage, metas: renderGoals };
+  const views = { inicio: renderHome, treinos: renderWorkouts, exercicios: renderExercises, run: renderRun, gestao: () => (backend ? academy.render() : renderManage()), metas: renderGoals };
   root.innerHTML = (views[view] || renderGoals)();
 }
 function renderCurrent() { if (view === 'run') { header(); $('#view-container').innerHTML = renderRun(); } }
@@ -225,17 +250,17 @@ function renderNextTrophy() {
 function renderWorkouts() {
   const grid = (list, custom) => list.map(w => workoutCard(w, custom)).join('');
   return `<div class="section-heading"><div><h2>Treinos para o seu ritmo</h2><p>Escolha uma sugestão ou monte sua própria rotina com bi-set, drop-set e mais.</p></div><button class="button" data-action="new-workout">＋ Criar treino</button></div>
-  <span class="section-label">PRONTOS PARA COMEÇAR</span><div class="workout-grid" style="margin:13px 0 25px">${grid(presetWorkouts, false)}</div>
+  ${academy?.studentSection() || ''}<span class="section-label">PRONTOS PARA COMEÇAR</span><div class="workout-grid" style="margin:13px 0 25px">${grid(presetWorkouts, false)}</div>
   ${catalog.workouts.length ? `<span class="section-label">TREINOS DA ACADEMIA</span><div class="workout-grid" style="margin:13px 0 25px">${grid(catalog.workouts, false)}</div>` : ''}
   <div class="panel-head"><h3>Meus treinos personalizados</h3></div>
   <div class="workout-grid">${state.workouts.length ? grid(state.workouts, true) : '<div class="empty-state"><span>＋</span>Seus treinos criados por você aparecem aqui.</div>'}</div>`;
 }
-function workoutCard(w, custom) {
+function workoutCard(w, custom, opts = {}) {
   const items = normalizeItems(w.items.map(i => Array.isArray(i) ? { id: i[0], sets: i[1], reps: i[2] } : i));
   const techs = [...new Set(items.map(techOf).filter(t => t !== 'normal'))].map(t => `<span class="tag">${TECH[t].label}</span>`).join('');
-  return `<article class="workout-card"><div class="panel-head" style="margin:0"><span class="card-symbol">${esc(w.icon || '✳︎')}</span>${custom ? `<button class="icon-button" data-action="edit-workout" data-id="${esc(w.id)}" aria-label="Editar">✎</button>` : `<span class="level-chip">${esc(w.level || '')}</span>`}</div>
+  return `<article class="workout-card"><div class="panel-head" style="margin:0"><span class="card-symbol">${esc(w.icon || '✳︎')}</span>${custom ? `<button class="icon-button" data-action="edit-workout" data-id="${esc(w.id)}" aria-label="Editar">✎</button>` : `<span class="level-chip">${esc(opts.chip || w.level || '')}</span>`}</div>
   <h3>${esc(w.name)}</h3><p>${esc(w.focus || 'Treino personalizado')}<br>${items.length} exercícios · ${workoutMinutes(items)} min</p>${techs ? `<div class="chips">${techs}</div>` : ''}
-  <div class="card-bottom"><small>${custom ? 'PERSONALIZADO' : 'SUGESTÃO'}</small><button class="button soft small" data-action="start" data-id="${esc(w.id)}">Começar ↗︎</button></div></article>`;
+  <div class="card-bottom"><small>${opts.label || (custom ? 'PERSONALIZADO' : 'SUGESTÃO')}</small><button class="button soft small" data-action="start" data-id="${esc(w.id)}">Começar ↗︎</button></div></article>`;
 }
 
 function renderExercises() {
@@ -243,7 +268,7 @@ function renderExercises() {
   const list = visibleEx().filter(e => (exerciseFilter === 'Todos' || inGroup(e, exerciseFilter)) && (equipmentFilter === 'Todos os equipamentos' || e.equipment === equipmentFilter) && (levelFilter === 'Todos os níveis' || e.level === levelFilter) && `${e.name} ${e.group} ${(e.also || []).join(' ')} ${e.tool || ''}`.toLowerCase().includes(exerciseSearch.toLowerCase()));
   const opts = (arr, cur) => arr.map(g => `<option ${cur === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
   const chips = ['Todos', ...groupsInUse()].map(g => `<button class="group-chip ${exerciseFilter === g ? 'active' : ''}" data-action="group-filter" data-group="${esc(g)}">${esc(g)}</button>`).join('');
-  return `<div class="section-heading"><div><h2>Encontre seu movimento</h2><p>${visibleEx().length} exercícios. Toque em um para ver a execução.</p></div><button class="button" data-view="gestao">⚙︎ Gestão</button></div>
+  return `<div class="section-heading"><div><h2>Encontre seu movimento</h2><p>${visibleEx().length} exercícios. Toque em um para ver a execução.</p></div>${!backend || academy.tabInfo().visible ? '<button class="button" data-view="gestao">⚙︎ Gestão</button>' : ''}</div>
   <div class="chip-row" role="group" aria-label="Grupo muscular">${chips}</div>
   <div class="toolbar"><input class="input search-input" id="exercise-search" placeholder="⌕  Buscar exercício" value="${esc(exerciseSearch)}">
   <select class="select" id="equipment-filter">${opts(['Todos os equipamentos', 'Sem equipamento', 'Equipamento'], equipmentFilter)}</select>
@@ -292,22 +317,39 @@ function renderRun() {
   <p class="next-hint">${last ? 'Último exercício do treino. Mandou bem!' : `Próximo exercício: <strong>${esc(nextNames)}</strong>`}</p>
   ${step > 0 ? '<button class="text-button prev-ex" data-action="prev-ex">← Exercício anterior</button>' : ''}`;
 }
+function assignedNote(idxs) {
+  if (!activeWorkout?.assigned) return '';
+  const items = activeWorkout.items, sets = Number(items[idxs[0]].sets) || 3, multi = idxs.length > 1;
+  const lines = idxs.flatMap(k => Array.from({ length: sets }, (_, i) => ({ k, i, r: academy.pendingFor(activeWorkout.id, k, i) })).filter(x => x.r))
+    .map(x => `<div>Série ${x.i + 1}${multi ? String.fromCharCode(65 + idxs.indexOf(x.k)) : ''}: ${esc(String(x.r.newWeight).replace('.', ','))} kg aguardando aprovação</div>`).join('');
+  return `<div class="assigned-note"><strong>Treino do seu personal.</strong> Você ajusta só as cargas, e elas valem depois que ele aprovar.${lines ? `<div class="pending-lines">${lines}</div>` : ''}</div>`;
+}
+// Atualiza só as marcas de pendência, sem redesenhar a tela (não tira o foco de quem está digitando)
+function updatePendingMarks() {
+  if (view !== 'run' || !activeWorkout?.assigned || sessionPhase !== 'workout') return;
+  document.querySelectorAll('[data-session-field$="-weight"]').forEach(inp => { const [k, i] = inp.dataset.sessionField.split('-'); inp.classList.toggle('pending', Boolean(academy.pendingFor(activeWorkout.id, +k, +i))); });
+  const blocks = toBlocks(activeWorkout.items), step = Math.min(Math.max(0, state.activeSession?.step || 0), blocks.length - 1), note = $('.assigned-note');
+  if (note) note.outerHTML = assignedNote(blocks[step]);
+}
 function renderBlock(idxs, bi) {
   const items = activeWorkout.items, head = items[idxs[0]], tech = techOf(head), multi = idxs.length > 1, sets = Number(head.sets) || 3, values = state.activeSession?.values || {};
   const names = idxs.map((k, n) => `<button class="ex-link" data-action="show-ex" data-id="${esc(items[k].id)}">${multi ? String.fromCharCode(65 + n) + '. ' : ''}${esc(exName(items[k]))} <span class="play">▶︎</span></button>`).join('');
   const rows = Array.from({ length: sets }, (_, i) => idxs.map((k, n) => {
     const it = items[k], v = values[`${k}-${i}`] || {}, last = lastLoad(it.id), isLast = n === idxs.length - 1;
+    const asg = activeWorkout.assigned, presc = it.weights?.[i] ?? it.weight, pend = asg && academy?.pendingFor(activeWorkout.id, k, i);
     return `<span>${i + 1}${multi ? String.fromCharCode(65 + n) : ''}</span>
-      <input class="input" type="number" min="0" step="0.5" inputmode="decimal" placeholder="${last || 0}" data-session-field="${k}-${i}-weight" value="${esc(v.weight ?? it.weight ?? '')}">
-      <input class="input" type="number" min="1" inputmode="numeric" placeholder="${it.reps || 10}" data-session-field="${k}-${i}-reps" value="${esc(v.reps ?? it.reps ?? 10)}">
+      <input class="input ${pend ? 'pending' : ''}" type="number" min="0" step="0.5" inputmode="decimal" placeholder="${last || 0}" data-session-field="${k}-${i}-weight" value="${esc(v.weight ?? presc ?? '')}">
+      <input class="input ${asg ? 'locked' : ''}" type="number" min="1" inputmode="numeric" placeholder="${it.reps || 10}" data-session-field="${k}-${i}-reps" value="${esc(v.reps ?? it.reps ?? 10)}" ${asg ? 'readonly tabindex="-1"' : ''}>
       <input type="checkbox" aria-label="Série ${i + 1} concluída" data-session-check="${k}-${i}" ${v.done ? 'checked' : ''}>
       ${isLast ? `<button class="text-button" data-action="start-timer" data-seconds="${it.rest ?? 60}" aria-label="Iniciar descanso">⏱︎</button>` : '<span></span>'}`;
   }).join('')).join('');
   const hints = idxs.map(k => { const l = lastLoad(items[k].id); return l ? `${esc(exName(items[k]))}: última carga ${l} kg` : ''; }).filter(Boolean).join(' · ');
   const lastRest = items[idxs[idxs.length - 1]].rest ?? 60;
+  const asgNote = assignedNote(idxs);
   return `<article class="run-exercise ${multi ? 'is-block' : ''}"><div class="run-exercise-top"><div class="run-names"><span class="run-index">${bi + 1}</span>${names}</div><span class="tag">${lastRest} S DESCANSO</span></div>
   ${tech !== 'normal' ? `<div class="tech-note"><span class="tag tech">${TECH[tech].label}</span><span>${TECH[tech].tip}</span></div>` : ''}
   ${hints ? `<div class="helper">${hints}</div>` : ''}
+  ${asgNote}
   <div class="set-table"><span>Série</span><span>Peso (kg)</span><span>Reps</span><span>Concluída</span><span></span>${rows}</div></article>`;
 }
 function renderTimer() {
@@ -338,7 +380,7 @@ let lockedScrollY = 0;
 function lockScroll() { if (document.body.classList.contains('scroll-locked')) return; lockedScrollY = window.scrollY; document.body.style.top = `-${lockedScrollY}px`; document.body.classList.add('scroll-locked'); }
 function unlockScroll() { if (!document.body.classList.contains('scroll-locked')) return; document.body.classList.remove('scroll-locked'); document.body.style.top = ''; window.scrollTo(0, lockedScrollY); }
 function openModal(html, wide = false) { const d = $('#modal'); d.classList.toggle('wide', wide); d.innerHTML = html; if (!d.open) { lockScroll(); d.showModal(); d.scrollTop = 0; } }
-$('#modal').addEventListener('close', unlockScroll); // também cobre o fechamento pela tecla Esc
+$('#modal').addEventListener('close', () => { unlockScroll(); $('#modal').innerHTML = ''; }); // também cobre o fechamento pela tecla Esc
 function closeModal() { $('#modal').close(); draft = null; }
 const closeBtn = '<button class="modal-close" data-action="close-modal" aria-label="Fechar">×</button>';
 
@@ -346,8 +388,10 @@ function exerciseDetailModal(id) {
   const e = byId(id); if (!e) return;
   const gif = safeUrl(e.gif), photo = safeUrl(e.equipPhoto), q = encodeURIComponent(`${e.name} execução correta`);
   const hasEquip = e.equipName || e.equipNumber || photo;
+  const exPhoto = safeUrl(e.photo), video = safeUrl(e.video), embed = /youtu\.?be|vimeo/i.test(video);
+  const media = `${gif || (!video && !exPhoto) ? `<div class="gif-box">${gif ? `<img src="${esc(gif)}" alt="Execução: ${esc(e.name)}" referrerpolicy="no-referrer">` : '<div class="gif-empty">Sem mídia cadastrada ainda.<br><small>O administrador cadastra fotos, vídeos e GIFs.</small></div>'}</div>` : ''}${video ? (embed ? `<a class="button soft small" style="margin:8px 0" href="${esc(video)}" target="_blank" rel="noopener noreferrer">Assistir ao vídeo ↗︎</a>` : `<video class="media-video" src="${esc(video)}" controls playsinline preload="metadata"></video>`) : ''}${exPhoto ? `<img class="media-photo" src="${esc(exPhoto)}" alt="Foto: ${esc(e.name)}" referrerpolicy="no-referrer">` : ''}`;
   openModal(`${closeBtn}<h2>${esc(e.name)}</h2><div class="chips"><span class="tag">${esc(e.group)}</span><span class="tag orange">${esc(e.tool || e.equipment)}</span><span class="tag orange">${esc(e.level)}</span></div>
-  <div class="gif-box">${gif ? `<img src="${esc(gif)}" alt="Execução: ${esc(e.name)}" referrerpolicy="no-referrer">` : '<div class="gif-empty">Sem GIF cadastrado ainda.<br><small>Cadastre o link na aba Gestão.</small></div>'}</div>
+  ${media}
   <h4>Como fazer</h4><p class="detail-text">${esc(e.detail)}</p>
   ${e.tips ? `<h4>Dicas</h4><p class="detail-text">${esc(e.tips)}</p>` : ''}${e.muscles ? `<p class="helper"><strong>Músculos:</strong> ${esc(e.muscles)}</p>` : ''}
   ${hasEquip ? `<div class="equip-card">${photo ? `<img src="${esc(photo)}" alt="Equipamento" referrerpolicy="no-referrer">` : ''}<div><span class="section-label">EQUIPAMENTO</span><strong>${esc(e.equipName || 'Equipamento')}</strong>${e.equipNumber ? `<small>Número ${esc(e.equipNumber)}</small>` : ''}</div></div>` : ''}
@@ -366,17 +410,21 @@ function exerciseFormModal(id) {
   <label>Dicas e erros comuns<textarea class="input" name="tips" rows="2" maxlength="300">${esc(e?.tips || '')}</textarea></label>
   ${field('muscles', 'Músculos trabalhados', 'maxlength="80"')}
   <label>Link do GIF de execução (https://…)<input class="input" name="gif" type="url" placeholder="https://…" value="${esc(e?.gif || '')}"></label>
+  <label>Link do vídeo (mp4 ou YouTube)<input class="input" name="video" type="url" placeholder="https://…" value="${esc(e?.video || '')}"></label>
+  <label>Foto do exercício (link https://…)<input class="input" name="photo" type="url" placeholder="https://…" value="${esc(e?.photo || '')}"></label>
+  ${academy?.active() && academy.canUpload() ? '<div class="upload-row"><span class="helper">Ou envie um arquivo:</span><label class="file-btn">GIF<input type="file" data-upload="gif" accept="image/*"></label><label class="file-btn">Vídeo<input type="file" data-upload="video" accept="video/mp4,video/*"></label><label class="file-btn">Foto<input type="file" data-upload="photo" accept="image/*"></label></div>' : ''}
   <div class="equip-fields"><span class="section-label">EQUIPAMENTO DA ACADEMIA (opcional)</span>
     <div class="field-row name-num" style="margin-top:8px"><label style="flex:2">Nome do equipamento<input class="input" name="equipName" maxlength="50" value="${esc(e?.equipName || '')}"></label><label style="flex:1">Número<input class="input" name="equipNumber" maxlength="10" value="${esc(e?.equipNumber || '')}"></label></div>
     <label style="margin-top:8px">Foto do equipamento<input type="file" id="photo-file" accept="image/*"></label><input type="hidden" name="equipPhoto" value="${esc(e?.equipPhoto || '')}">
     <div class="photo-preview" id="photo-preview">${safeUrl(e?.equipPhoto) ? `<img src="${esc(e.equipPhoto)}" alt="">` : ''}</div><button type="button" class="text-button" data-action="clear-photo">Remover foto</button></div>
-  <div class="modal-actions" style="justify-content:space-between"><span>${custom && e ? '<button type="button" class="button outline small" data-action="delete-exercise" data-id="' + esc(id) + '">Excluir</button>' : state.overrides[id] ? '<button type="button" class="button outline small" data-action="reset-exercise" data-id="' + esc(id) + '">Restaurar original</button>' : ''}</span>
+  <div class="modal-actions" style="justify-content:space-between"><span>${custom && e ? '<button type="button" class="button outline small" data-action="delete-exercise" data-id="' + esc(id) + '">Excluir</button>' : hasOverride(id) ? '<button type="button" class="button outline small" data-action="reset-exercise" data-id="' + esc(id) + '">Restaurar original</button>' : ''}</span>
   <span style="display:flex;gap:8px"><button type="button" class="button outline" data-action="close-modal">Cancelar</button><button class="button">Salvar</button></span></div></form>`, true);
 }
 
 /* ---------- Editor de treino com técnicas ---------- */
-function workoutModal(w) {
+function workoutModal(w, opts = {}) {
   draft = w ? JSON.parse(JSON.stringify(w)) : { id: '', name: '', focus: '', items: [{ id: visibleEx()[0].id, sets: 3, reps: 10, rest: 60, tech: 'normal', link: false }] };
+  Object.assign(draft, { mode: opts.mode || 'personal', studentId: opts.studentId || null, studentName: opts.studentName || '', onSave: opts.onSave || null, toCatalog: false });
   draft.items = normalizeItems(draft.items);
   openModal(editorHTML(), true);
 }
@@ -390,7 +438,8 @@ function editorHTML() {
     return list.map(e => `<option value="${esc(e.id)}" ${e.id === (cur?.id) ? 'selected' : ''}>${esc(e.name)}</option>`).join('');
   };
   const blocks = toBlocks(draft.items);
-  return `${closeBtn}<h2>${draft.id ? 'Editar treino' : 'Criar meu treino'}</h2><form class="modal-form" id="workout-form">
+  const weightsRow = it => (draft.mode === 'personal' ? '' : `<div class="weights-row"><span>Carga por série (kg)</span><div class="weights-inputs">${Array.from({ length: Number(it.sets) || 3 }, (_, n) => `<input class="input" type="number" min="0" step="0.5" inputmode="decimal" data-df="w${n}" aria-label="Carga da série ${n + 1}" placeholder="${n + 1}ª" value="${it.weights?.[n] ? it.weights[n] : ''}">`).join('')}</div></div>`);
+  return `${closeBtn}<h2>${draft.mode === 'assign' ? `Treino de ${esc(draft.studentName)}` : draft.mode === 'template' ? 'Modelo do catálogo' : draft.id ? 'Editar treino' : 'Criar meu treino'}</h2><form class="modal-form" id="workout-form">
   <div class="field-row"><label style="flex:2">Nome do treino<input class="input" data-dn="name" required maxlength="50" placeholder="Ex.: Segunda" value="${esc(draft.name)}"></label><label style="flex:2">Foco<input class="input" data-dn="focus" maxlength="60" placeholder="Ex.: Peito" value="${esc(draft.focus)}"></label></div>
   <span class="helper">Marque “ligar ao anterior” para montar bi-set, tri-set ou super-set. Para drop-set, rest-pause ou pirâmide, escolha a técnica do exercício.</span>
   <div class="edit-list">${draft.items.map((it, i) => {
@@ -399,10 +448,12 @@ function editorHTML() {
     <div class="edit-row-top">${label}<span class="spacer"></span><button type="button" class="icon-button" data-action="ed-up" aria-label="Subir">↑</button><button type="button" class="icon-button" data-action="ed-down" aria-label="Descer">↓</button><button type="button" class="icon-button" data-action="ed-del" aria-label="Remover">✕</button></div>
     <div class="edit-row-grid"><label>Séries<input class="input" type="number" data-df="sets" min="1" max="12" value="${it.sets}" ${it.link ? 'disabled' : ''}></label><label>Reps<input class="input" type="number" data-df="reps" min="1" max="100" value="${it.reps}"></label><label>Descanso (s)<input class="input" type="number" data-df="rest" min="0" max="600" value="${it.rest}"></label>
     <label>Técnica<select class="select" data-df="tech" ${it.link ? 'disabled' : ''}>${Object.entries(TECH).map(([k, t]) => `<option value="${k}" ${it.tech === k ? 'selected' : ''}>${t.label}</option>`).join('')}</select></label></div>
+    ${weightsRow(it)}
     ${i > 0 ? `<label class="checkbox-row"><input type="checkbox" data-df="link" ${it.link ? 'checked' : ''}> Ligar ao exercício anterior (sem descanso entre eles)</label>` : ''}</div>`;
   }).join('')}</div>
   <button type="button" class="button soft small" data-action="ed-add">＋ Adicionar exercício</button>
-  <div class="modal-actions" style="justify-content:space-between"><span>${draft.id ? `<button type="button" class="button outline small" data-action="delete-workout" data-id="${esc(draft.id)}">Excluir treino</button>` : ''}</span><span style="display:flex;gap:8px"><button type="button" class="button outline" data-action="close-modal">Cancelar</button><button class="button">Salvar treino</button></span></div></form>`;
+  ${draft.mode === 'assign' ? `<label class="checkbox-row"><input type="checkbox" data-dn-check="toCatalog" ${draft.toCatalog ? 'checked' : ''}> Salvar também no meu catálogo (para reutilizar com outros alunos)</label>` : ''}
+  <div class="modal-actions" style="justify-content:space-between"><span>${draft.id && draft.mode === 'personal' ? `<button type="button" class="button outline small" data-action="delete-workout" data-id="${esc(draft.id)}">Excluir treino</button>` : ''}</span><span style="display:flex;gap:8px"><button type="button" class="button outline" data-action="close-modal">Cancelar</button><button class="button">Salvar treino</button></span></div></form>`;
 }
 function refreshEditor() { $('#modal').innerHTML = editorHTML(); }
 
@@ -411,12 +462,15 @@ function trophyModal() {
   <form id="trophy-form" class="modal-form">${state.trophies.map((t, i) => `<div style="display:grid;grid-template-columns:1fr 72px minmax(90px,1.2fr);gap:7px;align-items:end"><label>Nome<input class="input" name="name-${i}" maxlength="20" value="${esc(t.name)}"></label><label>Dias<input class="input" type="number" min="1" max="365" name="days-${i}" value="${t.days}"></label><label>Imagem<input class="input" name="image-${i}" maxlength="300" value="${esc(t.image)}" placeholder="🥉 ou https://..."></label></div>`).join('')}
   <div class="modal-actions"><button type="button" class="button outline" data-action="close-modal">Cancelar</button><button class="button">Salvar alterações</button></div></form>`);
 }
+const demoPicker = () => `<span class="section-label">ENTRAR COMO (DEMONSTRAÇÃO)</span><div class="manage-list" style="margin-top:8px">${backend.demoUsers().map(u => `<div class="manage-row"><div class="manage-main"><strong>${esc(u.name)}</strong><small>${u.admin ? 'Administrador · ' : ''}${u.role === 'trainer' ? 'Personal' : 'Aluno'}</small></div><button class="button soft small" data-action="demo-login" data-uid="${esc(u.uid)}">Entrar</button></div>`).join('')}</div><button class="text-button" data-action="demo-reset">Restaurar dados da demonstração</button>`;
 function authModal() {
-  openModal(`${closeBtn}<h2>${currentUser ? 'Conta conectada' : 'Sincronize seus treinos'}</h2>${currentUser
-    ? `<p class="helper">Conectado como ${esc(currentUser.email)}. Seus dados são sincronizados com seu Firebase.</p><div class="modal-actions"><button class="button outline" data-action="close-modal">Fechar</button><button class="button" data-action="signout">Sair da conta</button></div>`
-    : firebaseEnabled
-      ? `<p class="helper">Entre para acessar seus dados em outros aparelhos. Ao entrar, os dados salvos na conta substituem os deste aparelho.</p><form class="modal-form" id="auth-form"><label>E-mail<input class="input" type="email" name="email" required autocomplete="email"></label><label>Senha<input class="input" type="password" name="password" required minlength="6" autocomplete="current-password"></label><div class="modal-actions"><button type="button" class="button outline" data-action="close-modal">Agora não</button><button class="button" name="mode" value="login">Entrar</button><button class="button soft" name="mode" value="register">Criar conta</button></div></form>`
-      : '<p class="helper">Para ativar a sincronização, configure firebase-config.js, habilite Authentication com e-mail e senha e publique as regras do Firestore (firestore.rules). Enquanto isso, este aparelho salva seus dados localmente.</p><div class="modal-actions"><button class="button" data-action="close-modal">Entendi</button></div>'}`);
+  const p = academy?.active() ? academy.profileInfo() : null;
+  let body;
+  if (!backend) body = '<p class="helper">Para ativar contas e a gestão da academia, configure o firebase-config.js e publique as regras (firestore.rules). Enquanto isso, este aparelho salva seus dados localmente.</p><div class="modal-actions"><button class="button" data-action="close-modal">Entendi</button></div>';
+  else if (currentUser) body = `<div class="profile-card"><strong>${esc(p?.name || currentUser.email)}</strong><small>${esc(p?.role || 'Carregando perfil…')}${p?.trainer ? ` · Personal: ${esc(p.trainer)}` : ''}</small><small>${esc(currentUser.email)}</small></div><div class="modal-actions"><button class="button outline" data-action="close-modal">Fechar</button><button class="button" data-action="signout">Sair da conta</button></div>${backend.kind === 'demo' ? demoPicker() : ''}`;
+  else if (backend.kind === 'demo') body = `<p class="helper">Modo demonstração: os dados ficam só neste navegador, sem segurança real. Escolha um perfil para testar.</p>${demoPicker()}`;
+  else body = '<p class="helper">Entre para acessar seus treinos em qualquer aparelho. Ao entrar, os dados salvos na conta substituem os deste aparelho.</p><form class="modal-form" id="auth-form"><label>Nome (para criar conta)<input class="input" name="name" maxlength="40" autocomplete="name"></label><label>E-mail<input class="input" type="email" name="email" required autocomplete="email"></label><label>Senha<input class="input" type="password" name="password" required minlength="6" autocomplete="current-password"></label><div class="modal-actions"><button type="button" class="button outline" data-action="close-modal">Agora não</button><button class="button" name="mode" value="login">Entrar</button><button class="button soft" name="mode" value="register">Criar conta</button></div></form>';
+  openModal(`${closeBtn}<h2>${currentUser ? 'Sua conta' : 'Entrar'}</h2>${body}`);
 }
 function registerCardio() {
   const target = cardioTarget(); if (!state.cardioStart) state.cardioStart = localDate();
@@ -508,7 +562,11 @@ document.addEventListener('click', e => {
   if (nav) { view = nav.dataset.view; render(); window.scrollTo(0, 0); return; }
   const b = e.target.closest('[data-action]'); if (!b) return;
   const a = b.dataset.action, id = b.dataset.id;
+  if (backend && (a === 'delete-exercise' || a === 'reset-exercise')) { if (confirm('Remover esta edição do catálogo da academia?')) { academy.deleteExercise(id); closeModal(); } return; }
+  if (academy?.action(a, b)) return;
   const actions = {
+    'demo-login': async () => { await flushRemote(); backend.signInAs(b.dataset.uid); closeModal(); },
+    'demo-reset': () => { if (confirm('Restaurar os dados da demonstração?')) { backend.reset(); toast('Demonstração restaurada.'); } },
     start: () => startWorkout(id),
     back: () => { if (standaloneStretch) { standaloneStretch = false; activeWorkout = null; view = stretchReturnView; } else { state.activeSession = null; activeWorkout = null; view = 'treinos'; persist(); } render(); },
     'continue-stretch': () => { if (standaloneStretch) { standaloneStretch = false; activeWorkout = null; view = stretchReturnView; render(); toast('Alongamento concluído!'); } else { sessionPhase = 'workout'; renderCurrent(); } },
@@ -546,10 +604,24 @@ document.addEventListener('click', e => {
   actions[a]?.();
 });
 $('#account-button').addEventListener('click', authModal);
+$('#account-top').addEventListener('click', authModal);
 
+// Texto e cargas do editor são guardados enquanto a pessoa digita (o redesenho do editor não pode apagá-los)
+$('#modal').addEventListener('input', e => {
+  const t = e.target; if (!draft) return;
+  if (t.dataset.dn) { draft[t.dataset.dn] = t.value; return; }
+  const df = t.dataset.df, row = t.closest?.('[data-i]');
+  if (row && /^w\d+$/.test(df || '')) { const it = draft.items[+row.dataset.i]; (it.weights ||= [])[+df.slice(1)] = Number(t.value) || 0; }
+});
 // Edição do treino no modal (usa "change" para não perder o foco ao digitar)
 $('#modal').addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.upload && t.files[0]) {
+    try { toast('Enviando arquivo…'); const form = $('#exercise-form'), url = await academy.upload(t.dataset.upload, t.files[0], form.elements.id.value); form.elements[t.dataset.upload].value = url; toast('Arquivo enviado. Toque em Salvar.'); }
+    catch (err) { toast(err.message === 'demo-upload' ? 'No modo demonstração só imagens de até 250 KB.' : 'Falha no envio. Use um link ou confira o Storage.'); }
+    t.value = ''; return;
+  }
+  if (t.dataset.dnCheck && draft) { draft[t.dataset.dnCheck] = t.checked; return; }
   if (t.id === 'photo-file' && t.files[0]) {
     try { const url = await imageFromFile(t.files[0]); $('#exercise-form').elements.equipPhoto.value = url; $('#photo-preview').innerHTML = `<img src="${url}" alt="">`; }
     catch { toast('Não foi possível ler a imagem.'); }
@@ -559,9 +631,10 @@ $('#modal').addEventListener('change', async e => {
   if (t.dataset.dn) { draft[t.dataset.dn] = t.value; return; }
   const df = t.dataset.df; if (!df) return;
   const i = +t.closest('[data-i]').dataset.i, it = draft.items[i];
+  if (/^w\d+$/.test(df)) { (it.weights ||= [])[+df.slice(1)] = Number(t.value) || 0; return; }
   if (df === 'group') { it.g = t.value; it.id = visibleEx().find(e => inGroup(e, t.value))?.id || it.id; refreshEditor(); return; }
   it[df] = t.type === 'checkbox' ? t.checked : ['sets', 'reps', 'rest'].includes(df) ? Math.max(0, Number(t.value) || 0) : t.value;
-  if (df === 'link' || df === 'tech') { draft.items = normalizeItems(draft.items); refreshEditor(); }
+  if (df === 'link' || df === 'tech' || df === 'sets') { draft.items = normalizeItems(draft.items); refreshEditor(); }
 });
 
 function keepFocus(id, value) { render(); const input = $(id); if (input) { input.focus(); input.setSelectionRange(value.length, value.length); } }
@@ -572,7 +645,9 @@ $('#view-container').addEventListener('input', e => {
   if (f && state.activeSession) { const [k, set, field] = f.split('-'); const v = (state.activeSession.values[`${k}-${set}`] ??= {}); v[field] = e.target.value; persist(); }
 });
 $('#view-container').addEventListener('change', e => {
-  const t = e.target;
+  if (academy?.change(e)) return;
+  const t = e.target, sf = t.dataset.sessionField;
+  if (sf && activeWorkout?.assigned) { const [k, set, field] = sf.split('-'); if (field === 'weight') academy.weightCommit(activeWorkout, Number(k), Number(set), t.value); }
   if (t.id === 'equipment-filter') { equipmentFilter = t.value; render(); }
   if (t.id === 'level-filter') { levelFilter = t.value; render(); }
   if (t.id === 'manage-nogif') { manageNoGif = t.checked; render(); }
@@ -592,14 +667,15 @@ document.addEventListener('error', e => {
 }, true);
 
 document.addEventListener('submit', async e => {
-  const f = e.target, fid = f.getAttribute?.('id'), ids = ['weekly-goal-form', 'workout-form', 'exercise-form', 'trophy-form', 'auth-form', 'cardio-form', 'gym-form'];
+  const f = e.target, fid = f.getAttribute?.('id'), ids = ['weekly-goal-form', 'workout-form', 'exercise-form', 'trophy-form', 'auth-form', 'cardio-form', 'gym-form', 'ac-gym-form', 'ac-assign-form'];
   if (!ids.includes(fid)) return;
-  e.preventDefault(); const d = new FormData(f);
+  e.preventDefault(); if (academy && await academy.submit(fid, f)) return; const d = new FormData(f);
   if (fid === 'weekly-goal-form') { state.weeklyGoal = Math.max(1, Math.min(14, Number(d.get('goal')) || 4)); persist(); render(); toast('Meta semanal atualizada!'); }
   if (fid === 'gym-form') { state.settings.gymName = String(d.get('gymName') || '').trim(); persist(); render(); toast('Nome salvo!'); }
   if (fid === 'workout-form') {
     const items = normalizeItems(draft.items).map(({ g, ...rest }) => rest);
     if (!items.length) { toast('Escolha ao menos um exercício.'); return; }
+    if (draft.onSave) { const cb = draft.onSave, tc = draft.toCatalog, w = { name: draft.name.trim() || 'Treino', focus: draft.focus.trim(), minutes: workoutMinutes(items), items }; closeModal(); await cb(w, { toCatalog: tc }); return; }
     const id = draft.id || `custom-${crypto.randomUUID()}`;
     const workout = { id, name: draft.name.trim() || 'Meu treino', focus: draft.focus.trim() || 'Treino personalizado', minutes: workoutMinutes(items), icon: '✳︎', items };
     const index = state.workouts.findIndex(x => x.id === id);
@@ -608,8 +684,10 @@ document.addEventListener('submit', async e => {
   }
   if (fid === 'exercise-form') {
     const id = d.get('id'), tool = String(d.get('tool') || 'Peso corporal').trim();
-    const data = { name: d.get('name').trim(), group: d.get('group').trim(), tool, equipment: tool === 'Peso corporal' ? 'Sem equipamento' : 'Equipamento', level: d.get('level'), detail: d.get('detail').trim() || 'Exercício adicionado por você.', tips: d.get('tips').trim(), muscles: d.get('muscles').trim(), gif: safeUrl(d.get('gif').trim()), equipName: d.get('equipName').trim(), equipNumber: d.get('equipNumber').trim(), equipPhoto: safeUrl(d.get('equipPhoto')) };
+    const data = { name: d.get('name').trim(), group: d.get('group').trim(), tool, equipment: tool === 'Peso corporal' ? 'Sem equipamento' : 'Equipamento', level: d.get('level'), detail: d.get('detail').trim() || 'Exercício adicionado por você.', tips: d.get('tips').trim(), muscles: d.get('muscles').trim(), gif: safeUrl(d.get('gif').trim()), equipName: d.get('equipName').trim(), equipNumber: d.get('equipNumber').trim(), equipPhoto: safeUrl(d.get('equipPhoto')), photo: safeUrl(String(d.get('photo') || '').trim()), video: safeUrl(String(d.get('video') || '').trim()) };
+    if ((String(d.get('video') || '').trim() && !data.video) || (String(d.get('photo') || '').trim() && !data.photo)) { toast('Os links de vídeo e foto precisam começar com https://'); return; }
     if (d.get('gif').trim() && !data.gif) { toast('O link do GIF precisa começar com https://'); return; }
+    if (backend) { if (!academy.isAdmin()) { toast('Somente o administrador edita exercícios.'); return; } await academy.saveExercise(id || null, data); invalidateExercises(); closeModal(); render(); return; }
     if (!id) state.customExercises.push({ id: `custom-${crypto.randomUUID()}`, ...data });
     else if (isCustom(id)) state.customExercises = state.customExercises.map(x => x.id === id ? { id, ...data } : x);
     else state.overrides[id] = data;
@@ -618,7 +696,7 @@ document.addEventListener('submit', async e => {
   if (fid === 'trophy-form') { state.trophies = state.trophies.map((t, i) => ({ ...t, name: d.get(`name-${i}`) || t.name, days: Math.max(1, Number(d.get(`days-${i}`)) || t.days), image: d.get(`image-${i}`) || t.image })).sort((a, b) => a.days - b.days); persist(); closeModal(); render(); toast('Troféus atualizados!'); }
   if (fid === 'auth-form') {
     const mode = e.submitter?.value === 'register' ? 'register' : 'login';
-    try { if (mode === 'register') await firebase.createUserWithEmailAndPassword(firebase.auth, d.get('email'), d.get('password')); else await firebase.signInWithEmailAndPassword(firebase.auth, d.get('email'), d.get('password')); closeModal(); }
+    try { if (mode === 'register') { pendingName = String(d.get('name') || '').trim(); await backend.register(d.get('email'), d.get('password')); } else await backend.signIn(d.get('email'), d.get('password')); closeModal(); }
     catch (err) { toast(authError(err.code)); }
   }
   if (fid === 'cardio-form') { const minutes = Number(d.get('minutes')); state.cardioLogs.push({ date: localDate(), minutes }); if (!state.cardioStart) state.cardioStart = localDate(); persist(); closeModal(); render(); toast(minutes >= cardioTarget() ? 'Cardio registrado. Meta cumprida!' : 'Cardio registrado. Cada minuto conta!'); }
@@ -628,34 +706,46 @@ document.addEventListener('submit', async e => {
    FIREBASE (opcional)
    ============================================================ */
 function authError(code) { return ({ 'auth/email-already-in-use': 'Este e-mail já tem uma conta.', 'auth/invalid-credential': 'E-mail ou senha incorretos.', 'auth/weak-password': 'Use uma senha com pelo menos 6 caracteres.', 'auth/invalid-email': 'Confira o formato do e-mail.' })[code] || 'Não foi possível entrar. Confira sua conexão e configuração Firebase.'; }
-async function signOut() { if (firebase?.auth) await firebase.signOut(firebase.auth); closeModal(); toast('Você saiu da conta.'); }
-async function setupFirebase() {
-  try {
-    let config; try { config = await import('./firebase-config.js'); } catch { setSync('Salvo neste aparelho'); return; }
-    firebaseEnabled = config.firebaseEnabled; if (!firebaseEnabled) { setSync('Salvo neste aparelho'); return; }
-    const [app, auth, firestore] = await Promise.all([import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'), import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js'), import('https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js')]);
-    const instance = app.initializeApp(config.firebaseConfig), a = auth.getAuth(instance);
-    firebase = { auth: a, db: firestore.getFirestore(instance), signInWithEmailAndPassword: auth.signInWithEmailAndPassword, createUserWithEmailAndPassword: auth.createUserWithEmailAndPassword, signOut: auth.signOut, ...firestore };
-    auth.onAuthStateChanged(a, async user => {
-      currentUser = user;
-      if (!user) { setSync('Salvo neste aparelho'); return; }
-      setSync('Sincronizando…');
-      try {
-        const snap = await firebase.getDoc(userDoc());
-        if (snap.exists()) state = normalizeState(snap.data()); else await firebase.setDoc(userDoc(), state);
-        invalidateExercises(); localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); setSync('Sincronizado'); render();
-      } catch { setSync('Erro ao sincronizar'); }
-    });
-  } catch (err) { setSync('Firebase não configurado'); console.warn('Firebase indisponível', err); }
+async function signOut() { await flushRemote(); await backend?.signOut(); closeModal(); toast('Você saiu da conta.'); }
+function wipeLocal() { state = emptyState(); localStorage.removeItem(STORAGE_KEY); activeWorkout = null; state.activeSession = null; view = 'inicio'; clearInterval(timerInterval); invalidateExercises(); }
+async function setupBackend() {
+  try { backend = await createBackend(); } catch (err) { console.warn(err); backend = null; }
+  if (!backend) { setSync('Salvo neste aparelho'); render(); return; }
+  setSync(backend.kind === 'demo' ? 'Modo demonstração' : 'Salvo neste aparelho'); render();
+  backend.onAuth(async user => {
+    if (user?.uid === currentUser?.uid) return;
+    if (!user) { currentUser = null; academy.stop(); wipeLocal(); setSync(backend.kind === 'demo' ? 'Modo demonstração' : 'Salvo neste aparelho'); render(); return; }
+    if (currentUser) { academy.stop(); wipeLocal(); }
+    currentUser = user; setSync('Sincronizando…');
+    try {
+      const remote = await backend.get(statePath());
+      if (remote) state = normalizeState(remote); else await backend.set(statePath(), state);
+      invalidateExercises(); localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      await academy.start(backend, user, pendingName); pendingName = '';
+      setSync(backend.kind === 'demo' ? 'Demonstração · sincronizado' : 'Sincronizado');
+    } catch (err) { console.warn(err); setSync('Erro ao sincronizar (confira as regras do Firestore)'); }
+    restoreSession(); render();
+  });
 }
 
 /* ============================================================
    INICIALIZAÇÃO
    ============================================================ */
-render(); loadCatalog(); setupFirebase();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
-if (state.activeSession) {
-  activeWorkout = resolveWorkout(state.activeSession.workoutId); activeWorkout.stretchType = guessStretch(activeWorkout);
-  view = 'run'; sessionPhase = 'workout'; render();
-  if (state.activeSession.timerUntil) { timerInterval = setInterval(tickTimer, 250); tickTimer(); }
+function onAcademyChange() {
+  invalidateExercises(); restoreSession(); header();
+  if (view === 'run') { updatePendingMarks(); return; }
+  const a = document.activeElement;
+  if (a && $('#view-container').contains(a) && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return; // não atrapalha quem está digitando
+  render();
 }
+function restoreSession() {
+  const ses = state.activeSession; if (!ses || activeWorkout) return;
+  if (!allWorkouts().some(w => w.id === ses.workoutId)) { if (!backend) { state.activeSession = null; persist(); } return; }
+  activeWorkout = resolveWorkout(ses.workoutId); activeWorkout.stretchType = guessStretch(activeWorkout);
+  view = 'run'; sessionPhase = 'workout'; render();
+  if (ses.timerUntil) { timerInterval = setInterval(tickTimer, 250); tickTimer(); }
+}
+academy = createAcademy({ esc, safeUrl, toast, openModal, closeModal, closeBtn, exName, visibleEx, groupsInUse, workoutModal, workoutCard, workoutMinutes, normalizeItems, onChange: onAcademyChange });
+render(); loadCatalog(); setupBackend();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+restoreSession();
