@@ -31,7 +31,7 @@ function loadLocal() {
 let state = loadLocal();
 let catalog = { gymName: '', exercises: [], overrides: {}, workouts: [] }; // catalog.json da academia (somente leitura)
 let view = 'inicio', exerciseSearch = '', exerciseFilter = 'Todos', equipmentFilter = 'Todos os equipamentos', levelFilter = 'Todos os níveis';
-let manageSearch = '', manageNoGif = false;
+let manageSearch = '', manageNoGif = false, lastRenderedView = '';
 let sessionPhase = '', standaloneStretch = false, stretchReturnView = 'inicio', activeWorkout = null;
 let timerInterval = null, toastTimer = null, remoteTimer = null, draft = null;
 let backend = null, currentUser = null, pendingName = '';
@@ -223,8 +223,11 @@ function render() {
   header();
   document.querySelectorAll('.nav-link').forEach(b => b.classList.toggle('active', b.dataset.view === view));
   const root = $('#view-container'); root.className = 'view-content';
+  const chipX = $('.chip-row')?.scrollLeft || 0; // mantém a posição da lista de grupos ao redesenhar
   const views = { inicio: renderHome, treinos: renderWorkouts, exercicios: renderExercises, run: renderRun, gestao: () => (backend ? academy.render() : renderManage()), metas: renderGoals };
   root.innerHTML = (views[view] || renderGoals)();
+  const row = $('.chip-row'); if (row && chipX && lastRenderedView === view) row.scrollLeft = chipX;
+  lastRenderedView = view;
 }
 function renderCurrent() { if (view === 'run') { header(); $('#view-container').innerHTML = renderRun(); } }
 
@@ -660,6 +663,12 @@ $('#view-container').addEventListener('change', e => {
     if (t.checked && state.settings.autoRest && block && block[block.length - 1] === k) startTimer(activeWorkout.items[k].rest ?? 60);
   }
 });
+// No notebook, a roda do mouse rola a lista de grupos musculares na horizontal
+$('#view-container').addEventListener('wheel', e => {
+  const row = e.target.closest('.chip-row');
+  if (!row || row.scrollWidth <= row.clientWidth || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  row.scrollLeft += e.deltaY; e.preventDefault();
+}, { passive: false });
 // GIF que não carregar vira aviso amigável (bloqueio do site de origem, link quebrado ou sem internet)
 document.addEventListener('error', e => {
   const img = e.target;

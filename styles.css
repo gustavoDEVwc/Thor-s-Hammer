@@ -1133,3 +1133,12 @@ body.scroll-locked { position: fixed; left: 0; right: 0; width: 100%; overflow: 
 .account-top { display: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #28639a; background: linear-gradient(135deg, #0b57b3, #168cff); color: #fff; font-weight: 700; font-size: 16px; place-items: center; cursor: pointer; padding: 0; }
 .account-top.signed { box-shadow: 0 0 0 3px rgba(22, 140, 255, .25); }
 @media (max-width: 700px) { .account-top { display: grid; } }
+
+/* notebook/desktop: barra de rolagem visível na lista de grupos (no celular continua por toque) */
+@media (hover: hover) and (pointer: fine) {
+  .chip-row { scrollbar-width: thin; scrollbar-color: #2f6ea8 #121820; padding-bottom: 14px; }
+  .chip-row::-webkit-scrollbar { display: block; height: 8px; }
+  .chip-row::-webkit-scrollbar-track { background: #121820; border-radius: 99px; }
+  .chip-row::-webkit-scrollbar-thumb { background: #2f6ea8; border-radius: 99px; }
+  .chip-row::-webkit-scrollbar-thumb:hover { background: #4a95d6; }
+}
